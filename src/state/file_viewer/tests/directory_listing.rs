@@ -29,8 +29,8 @@ async fn test_directory_listing_respects_hidden_flag() {
     std::fs::write(temp.path().join("alpha.txt"), "hi").unwrap();
     std::fs::write(temp.path().join(".hidden.txt"), "shh").unwrap();
     std::fs::create_dir(temp.path().join(".hidden_dir")).unwrap();
-    mark_hidden(&temp.path().join(".hidden.txt"));
-    mark_hidden(&temp.path().join(".hidden_dir"));
+    crate::test_utils::mark_hidden(&temp.path().join(".hidden.txt"));
+    crate::test_utils::mark_hidden(&temp.path().join(".hidden_dir"));
 
     let provider: std::sync::Arc<dyn crate::fs::provider::FileSystemProvider> =
         std::sync::Arc::new(crate::fs::local::LocalFs::new());
@@ -218,21 +218,6 @@ async fn test_directory_listing_shows_link_target() {
 }
 
 const VIEWER_LIMIT: u64 = 10 * 1024 * 1024;
-
-/// On Windows a leading dot is not a hidden marker; use the DOS flag instead.
-#[cfg(windows)]
-fn mark_hidden(path: &std::path::Path) {
-    use std::os::windows::ffi::OsStrExt;
-    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    wide.push(0);
-    let rc =
-        unsafe { winapi::um::fileapi::SetFileAttributesW(wide.as_ptr(), FILE_ATTRIBUTE_HIDDEN) };
-    assert_eq!(rc, 1, "SetFileAttributesW({path:?}) failed");
-}
-
-#[cfg(not(windows))]
-fn mark_hidden(_path: &std::path::Path) {}
 
 fn header_row(name: &str) -> crate::state::DirectoryListingRow {
     crate::state::DirectoryListingRow {

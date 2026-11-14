@@ -105,18 +105,3 @@ fn app_with(entries: Vec<FileEntry>) -> AppState {
         .right(manager(tab))
         .build()
 }
-
-/// On Windows a leading dot is not a hidden marker; use the DOS flag instead.
-#[cfg(windows)]
-fn mark_hidden(path: &std::path::Path) {
-    use std::os::windows::ffi::OsStrExt;
-    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    wide.push(0);
-    let rc =
-        unsafe { winapi::um::fileapi::SetFileAttributesW(wide.as_ptr(), FILE_ATTRIBUTE_HIDDEN) };
-    assert_eq!(rc, 1, "SetFileAttributesW({path:?}) failed");
-}
-
-#[cfg(not(windows))]
-fn mark_hidden(_path: &std::path::Path) {}

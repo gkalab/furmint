@@ -17,6 +17,27 @@ use std::sync::Arc;
 #[cfg(test)]
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
+/// On Windows a leading dot is not a hidden marker; use the DOS flag instead.
+/// On Unix, dot files are already hidden, so this is a no-op.
+#[cfg(test)]
+pub fn mark_hidden(path: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        wide.push(0);
+        let rc = unsafe {
+            winapi::um::fileapi::SetFileAttributesW(wide.as_ptr(), FILE_ATTRIBUTE_HIDDEN)
+        };
+        assert_eq!(rc, 1, "SetFileAttributesW({path:?}) failed");
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
+}
+
 #[cfg(test)]
 #[must_use]
 pub fn create_test_tab() -> Tab {

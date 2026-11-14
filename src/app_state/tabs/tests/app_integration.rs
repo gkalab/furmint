@@ -88,7 +88,7 @@ async fn test_toggle_refreshes_a_viewer_directory_listing() {
     std::fs::create_dir(&sub).unwrap();
     std::fs::write(sub.join("visible.txt"), "hi").unwrap();
     std::fs::write(sub.join(".hidden.txt"), "shh").unwrap();
-    mark_hidden(&sub.join(".hidden.txt"));
+    crate::test_utils::mark_hidden(&sub.join(".hidden.txt"));
 
     let mut tab = crate::test_utils::create_test_tab();
     tab.current_dir = temp.path().to_path_buf();

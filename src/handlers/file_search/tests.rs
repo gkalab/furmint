@@ -165,33 +165,18 @@ async fn test_worker_sets_full_paths() {
     );
 }
 
-/// On Windows a leading dot is not a hidden marker; use the DOS flag instead.
-#[cfg(windows)]
-fn mark_hidden(path: &std::path::Path) {
-    use std::os::windows::ffi::OsStrExt;
-    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    wide.push(0);
-    let rc =
-        unsafe { winapi::um::fileapi::SetFileAttributesW(wide.as_ptr(), FILE_ATTRIBUTE_HIDDEN) };
-    assert_eq!(rc, 1, "SetFileAttributesW({path:?}) failed");
-}
-
-#[cfg(not(windows))]
-fn mark_hidden(_path: &std::path::Path) {}
-
 #[tokio::test]
 async fn test_worker_skips_hidden_entries_when_asked() {
     let temp = fixture();
     let secret = temp.path().join(".secret.txt");
     std::fs::write(&secret, b"x").unwrap();
-    mark_hidden(&secret);
+    crate::test_utils::mark_hidden(&secret);
     let hidden_dir = temp.path().join(".hidden");
     std::fs::create_dir_all(hidden_dir.join("deep")).unwrap();
-    mark_hidden(&hidden_dir);
+    crate::test_utils::mark_hidden(&hidden_dir);
     let hidden_file = hidden_dir.join("deep/x.txt");
     std::fs::write(&hidden_file, b"x").unwrap();
-    mark_hidden(&hidden_file);
+    crate::test_utils::mark_hidden(&hidden_file);
 
     let visible = walk(temp.path(), "*", true).await;
     let names = visible.names();
