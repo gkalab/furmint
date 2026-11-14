@@ -214,7 +214,7 @@ pub fn handle_external_viewer(app: &mut AppState) -> bool {
         if let Some(entry) = app.active_tab().current_entry().cloned()
             && !entry.is_dir
         {
-            let file_path = app.active_tab().current_dir.join(&entry.name);
+            let file_path = app.active_tab().entry_path(&entry);
             let in_terminal = app.viewer_cfg.in_terminal.unwrap_or(true);
 
             if let Err(e) = crate::handlers::external::launch_external_program(

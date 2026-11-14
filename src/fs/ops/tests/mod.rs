@@ -78,6 +78,7 @@ impl FileSystemProvider for MockFileSystem {
                 modified: None,
                 attributes: String::new(),
                 selected: false,
+                full_path: None,
             })
             .collect())
     }

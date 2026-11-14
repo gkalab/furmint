@@ -107,7 +107,7 @@ pub async fn handle_edit(app: &mut AppState) {
     if let Some(entry) = app.active_tab().current_entry().cloned()
         && !entry.is_dir
     {
-        let file_path = app.active_tab().current_dir.join(&entry.name);
+        let file_path = app.active_tab().entry_path(&entry);
         let provider = app.active_tab().provider.clone();
 
         if let Some(cmd) = app.editor_cfg.command.as_deref() {

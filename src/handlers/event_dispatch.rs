@@ -131,6 +131,65 @@ async fn dispatch_fs_event(e: crate::tasks::FsEvent, app: &mut crate::app::AppSt
         } => {
             handle_archive_open_failed(app, task_id, side_index, &path, &message);
         }
+        crate::tasks::FsEvent::FileSearchResults { search_id, entries } => {
+            handle_file_search_results(app, search_id, entries);
+        }
+        crate::tasks::FsEvent::FileSearchFinished { search_id, error } => {
+            handle_file_search_finished(app, search_id, error);
+        }
+        crate::tasks::FsEvent::SearchPathsRemoved { paths } => {
+            handle_search_paths_removed(app, &paths);
+        }
+    }
+}
+
+/// Appends one streaming batch to the tab running `search_id`.
+///
+/// An unknown id means the tab was closed or navigated away from the search; the
+/// batch is simply dropped.
+fn handle_file_search_results(
+    app: &mut crate::app::AppState,
+    search_id: usize,
+    entries: Vec<crate::fs::utils::FileEntry>,
+) {
+    for panel in [&mut app.panels.left, &mut app.panels.right] {
+        for tab in &mut panel.tabs {
+            if tab
+                .search_view
+                .as_ref()
+                .is_some_and(|view| view.search_id == search_id)
+            {
+                tab.append_search_results(entries);
+                return;
+            }
+        }
+    }
+}
+
+fn handle_file_search_finished(
+    app: &mut crate::app::AppState,
+    search_id: usize,
+    error: Option<String>,
+) {
+    for panel in [&mut app.panels.left, &mut app.panels.right] {
+        for tab in &mut panel.tabs {
+            if tab
+                .search_view
+                .as_ref()
+                .is_some_and(|view| view.search_id == search_id)
+            {
+                tab.finish_search(error);
+                return;
+            }
+        }
+    }
+}
+
+fn handle_search_paths_removed(app: &mut crate::app::AppState, paths: &[std::path::PathBuf]) {
+    for panel in [&mut app.panels.left, &mut app.panels.right] {
+        for tab in &mut panel.tabs {
+            tab.prune_removed_paths(paths);
+        }
     }
 }
 
@@ -272,7 +331,7 @@ fn handle_remote_reload_completed(
     };
     if let Some(tab) = panel.tabs.get_mut(tab_index) {
         tab.is_reloading = false;
-        if tab.current_dir == current_dir {
+        if !tab.is_search() && tab.current_dir == current_dir {
             match result {
                 Ok(entries) => {
                     tab.error = None;

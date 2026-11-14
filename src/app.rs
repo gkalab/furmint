@@ -3,9 +3,9 @@ use crate::clipboard::FileClipboard;
 use crate::layout::LayoutState;
 use crate::state::{
     BookmarkState, ConflictState, CopyMoveState, CreateDirectoryState, CreateFileState,
-    DeleteState, DriveSelectState, EmptyTrashState, ErrorState, FileViewerSearchState,
-    FileViewerState, HelpState, HostKeyState, QuitConfirmationState, RemoteEditState, RenameState,
-    RenameTabState, SshConnectionState, SshPasswordState,
+    DeleteState, DriveSelectState, EmptyTrashState, ErrorState, FileSearchState,
+    FileViewerSearchState, FileViewerState, HelpState, HostKeyState, QuitConfirmationState,
+    RemoteEditState, RenameState, RenameTabState, SshConnectionState, SshPasswordState,
 };
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
@@ -238,6 +238,9 @@ declare_popups! {
             crate::handlers::file_viewer::handle_viewer_search_event(code, modifiers, app)
         };
         mouse = crate::handlers::mouse::handle_viewer_search_popup_mouse,
+    FileSearch: file_search: FileSearchState =>
+        |app, code, modifiers| crate::handlers::file_search::handle_file_search_event(code, modifiers, app);
+        mouse = crate::handlers::mouse::handle_file_search_popup_mouse,
     CreateDirectory: create_directory: CreateDirectoryState =>
         |app, code, modifiers| crate::handlers::popup_create::handle_create_directory_event(code, modifiers, app);
         mouse = crate::handlers::mouse::handle_create_directory_popup_mouse,
@@ -710,7 +713,8 @@ impl AppState {
             let Some(tab) = panel.tabs.get_mut(tab_index) else {
                 continue;
             };
-            if tab.provider.is_local() || tab.error.is_some() || tab.is_reloading {
+            if tab.provider.is_local() || tab.is_search() || tab.error.is_some() || tab.is_reloading
+            {
                 continue;
             }
 

@@ -89,14 +89,12 @@ impl Tab {
                     SortColumn::Size => {
                         // Get effective size for sorting: use calculated size if available, otherwise use raw size
                         let size_a = if a.is_dir {
-                            self.get_dir_size(&self.current_dir.join(&a.name))
-                                .map_or(a.size, Some)
+                            self.get_dir_size(&self.entry_path(a)).map_or(a.size, Some)
                         } else {
                             a.size
                         };
                         let size_b = if b.is_dir {
-                            self.get_dir_size(&self.current_dir.join(&b.name))
-                                .map_or(b.size, Some)
+                            self.get_dir_size(&self.entry_path(b)).map_or(b.size, Some)
                         } else {
                             b.size
                         };

@@ -22,6 +22,7 @@ async fn test_update_viewer_content_loads_large_file() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     app.panels.left.active_tab_mut().current_dir = temp_dir.path().to_path_buf();
     app.file_viewer.is_visible = true;
@@ -66,6 +67,7 @@ async fn test_update_viewer_content_describes_binary() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     app.panels.left.active_tab_mut().current_dir = temp_dir.path().to_path_buf();
     app.file_viewer.is_visible = true;
@@ -99,6 +101,7 @@ async fn test_update_viewer_content_reads_text_file() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     app.panels.left.active_tab_mut().current_dir = temp_dir.path().to_path_buf();
     app.file_viewer.is_visible = true;
@@ -120,6 +123,7 @@ async fn test_update_viewer_content_detects_language_from_shebang() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     app.panels.left.active_tab_mut().current_dir = temp_dir.path().to_path_buf();
     app.file_viewer.is_visible = true;
@@ -155,6 +159,7 @@ async fn test_update_viewer_content_language_by_extension_and_default() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         }]);
         app.panels.left.active_tab_mut().current_dir = temp_dir.path().to_path_buf();
         app.file_viewer.is_visible = true;
@@ -178,6 +183,7 @@ async fn test_update_viewer_content_shows_parent_directory_label() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     app.panels.left.active_tab_mut().current_dir = std::path::PathBuf::from("/tmp/sub");
     app.file_viewer.is_visible = true;
@@ -225,6 +231,7 @@ async fn test_open_archive_updates_viewer_content() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     app.panels.left.active_tab_mut().current_dir = temp_dir.path().to_path_buf();
     app.file_viewer.is_visible = true;

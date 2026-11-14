@@ -183,6 +183,19 @@ pub enum FsEvent {
         path: std::path::PathBuf,
         message: String,
     },
+    /// One batch of matches from a recursive file search.
+    FileSearchResults {
+        search_id: usize,
+        entries: Vec<crate::fs::utils::FileEntry>,
+    },
+    /// A recursive file search reached the end of its walk (or failed).
+    FileSearchFinished {
+        search_id: usize,
+        error: Option<String>,
+    },
+    /// Paths that no longer exist after a delete or move; search tabs prune
+    /// matching rows (and descendants).
+    SearchPathsRemoved { paths: Vec<std::path::PathBuf> },
 }
 
 /// User-facing alerts raised by background tasks (conflict and error popups).

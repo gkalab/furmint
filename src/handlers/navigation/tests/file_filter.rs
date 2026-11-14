@@ -17,6 +17,7 @@ fn entry(name: &str, is_dir: bool) -> FileEntry {
             "-rw-r--r--".to_string()
         },
         selected: false,
+        full_path: None,
     }
 }
 

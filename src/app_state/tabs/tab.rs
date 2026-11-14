@@ -5,11 +5,13 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod file_search;
 mod filter;
 mod hidden;
 mod search;
 mod sort;
 
+pub use self::file_search::*;
 pub use self::search::*;
 pub use self::sort::*;
 
@@ -63,6 +65,10 @@ pub struct Tab {
     /// tab must be updated together via
     /// [`crate::app::AppState::apply_show_hidden`].
     pub show_hidden: bool,
+    /// Set when this tab holds recursive search results. Its presence is what
+    /// makes [`Self::is_search`] true and keeps the tab out of reloads and
+    /// persistence.
+    pub search_view: Option<SearchView>,
 }
 
 impl Tab {
@@ -107,6 +113,7 @@ impl Tab {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         tab.sort_entries();
         tab.recompute_visible_indices();
@@ -152,6 +159,17 @@ impl Tab {
     #[must_use]
     pub fn cursor_entry_index(&self) -> Option<usize> {
         self.visible_indices.get(self.cursor).copied()
+    }
+
+    /// The path this entry refers to.
+    ///
+    /// Search results carry their real path because the tab's `current_dir` is
+    /// the search root, not the directory the entry was found in. Everything
+    /// else is a plain names-in-`current_dir` listing, so the classic
+    /// construction still applies.
+    #[must_use]
+    pub fn entry_path(&self, entry: &FileEntry) -> PathBuf {
+        entry.resolved_path(&self.current_dir)
     }
 
     /// Returns the tab title - `custom_title` if set, otherwise last component of path
@@ -238,6 +256,9 @@ impl Tab {
     ///
     /// Returns an error if the directory cannot be listed.
     pub async fn navigate_to(&mut self, path: &Path) -> anyhow::Result<()> {
+        // Walking into a directory from search results turns this tab back into
+        // a normal directory view and cancels the background walk.
+        self.clear_search();
         let entries = self.provider.list_dir(path).await?;
         self.error = None;
 
@@ -343,6 +364,11 @@ impl Tab {
     ///
     /// Returns an error if the directory cannot be listed.
     pub async fn reload(&mut self) -> anyhow::Result<bool> {
+        // A search tab shows a streamed snapshot, not a listing of `current_dir`
+        // (the search root); reloading it would clobber the results.
+        if self.is_search() {
+            return Ok(false);
+        }
         let entries = self.provider.list_dir(&self.current_dir).await?;
         self.error = None;
         Ok(self.reload_preserving_state(entries))

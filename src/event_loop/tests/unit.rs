@@ -40,6 +40,7 @@ async fn test_handle_watcher_event_filesystem_change() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }];
     app.panels.right.active_tab_mut().current_dir = std::path::PathBuf::from("/mock");
     let paths = vec![std::path::PathBuf::from("/mock")];
@@ -74,6 +75,7 @@ async fn test_handle_watcher_event_preserves_selection() {
         modified: None,
         attributes: String::new(),
         selected: true,
+        full_path: None,
     }];
 
     let paths = vec![tmp_dir.path().to_path_buf()];

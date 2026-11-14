@@ -60,6 +60,7 @@ fn remote_tab(host: &'static str) -> Tab {
         visible_indices: Vec::new(),
         filter: crate::state::FileFilterState::new(),
         show_hidden: true,
+        search_view: None,
     }
 }
 

@@ -2,6 +2,7 @@ use super::hidden::is_hidden;
 use anyhow::Result;
 use chrono::{DateTime, Local};
 use std::fs::Metadata;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +14,11 @@ pub struct FileEntry {
     pub modified: Option<SystemTime>,
     pub attributes: String,
     pub selected: bool,
+    /// The real path this entry refers to, when it did not come from listing
+    /// [`crate::app_state::tabs::Tab::current_dir`] directly (search results).
+    /// Normal listings leave it `None`; see
+    /// [`crate::app_state::tabs::Tab::entry_path`].
+    pub full_path: Option<PathBuf>,
 }
 
 impl FileEntry {
@@ -24,6 +30,15 @@ impl FileEntry {
     #[must_use]
     pub fn is_hidden(&self, unix_attributes: bool) -> bool {
         is_hidden(&self.name, &self.attributes, unix_attributes)
+    }
+
+    /// The real path of this entry: the stored search path when present,
+    /// otherwise `dir` joined with the entry name.
+    #[must_use]
+    pub fn resolved_path(&self, dir: &Path) -> PathBuf {
+        self.full_path
+            .clone()
+            .unwrap_or_else(|| dir.join(&self.name))
     }
 
     /// Creates a `FileEntry` from a directory entry.
@@ -70,6 +85,7 @@ impl FileEntry {
             modified,
             attributes,
             selected: false,
+            full_path: None,
         })
     }
 }

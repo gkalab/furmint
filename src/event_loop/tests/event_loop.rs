@@ -16,6 +16,7 @@ async fn test_handle_insert_moves_cursor_down() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "file2.txt".to_string(),
@@ -25,6 +26,7 @@ async fn test_handle_insert_moves_cursor_down() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     app.panels.left.active_tab_mut().recompute_visible_indices();

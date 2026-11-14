@@ -14,6 +14,7 @@ async fn test_mouse_scroll_updates_viewer() {
             modified: None,
             attributes: "-rw-r--r--".to_string(),
             selected: false,
+            full_path: None,
         });
     }
     app.panels.left.active_tab_mut().recompute_visible_indices();

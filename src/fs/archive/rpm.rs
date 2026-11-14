@@ -401,6 +401,7 @@ impl ArchiveFormat for RpmHandler {
                     entry_reader.entry().mode() & 0o120_000 == 0o120_000,
                 ),
                 selected: false,
+                full_path: None,
             };
 
             entries.insert(p.clone(), file_entry);
@@ -427,6 +428,7 @@ impl ArchiveFormat for RpmHandler {
                         modified: None,
                         attributes: crate::fs::utils::mode_to_attributes(0o40755, true, false),
                         selected: false,
+                        full_path: None,
                     };
                     entries.insert(parent_path.clone(), dir_entry);
                 }

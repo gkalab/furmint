@@ -69,13 +69,20 @@ pub(crate) async fn handle_close_tab(app: &mut AppState) {
     let current_index = app.active_tab_manager().active_tab_index;
     let is_local = app.active_tab().provider.context_key().is_local();
 
-    if is_local && app.active_tab_manager().local_tab_count() <= 1 {
+    if is_local && !app.active_tab().is_search() && app.active_tab_manager().local_tab_count() <= 1
+    {
         app.active_tab_mut().error = Some("Cannot close the last local tab".to_string());
         return;
     }
 
     let (session_id, provider) = {
         let tab = app.active_tab();
+        // Stop a running recursive search before its result tab disappears;
+        // events for the vanished id are dropped by the dispatcher.
+        if let Some(view) = &tab.search_view {
+            view.cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         (tab.ssh_session_id.clone(), tab.provider.clone())
     };
 

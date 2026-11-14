@@ -7,12 +7,11 @@ use crate::state::CopyMoveAction;
 use anyhow::{Result, anyhow};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use termina::event::{KeyCode, Modifiers};
 
 fn get_paths_to_act_on(app: &AppState) -> Vec<PathBuf> {
     let tab = app.active_tab();
-    let current_dir = &tab.current_dir;
-    let is_local = tab.provider.is_local();
 
     let selected_entries = tab.get_selected_entries();
     let entries = if selected_entries.is_empty() {
@@ -26,22 +25,7 @@ fn get_paths_to_act_on(app: &AppState) -> Vec<PathBuf> {
         selected_entries
     };
 
-    entries
-        .into_iter()
-        .map(|e| {
-            if is_local {
-                current_dir.join(&e.name)
-            } else {
-                let s = current_dir.to_string_lossy().to_string();
-                let mut s = s.replace('\\', "/");
-                if !s.ends_with('/') {
-                    s.push('/');
-                }
-                s.push_str(&e.name);
-                PathBuf::from(s)
-            }
-        })
-        .collect()
+    entries.into_iter().map(|e| tab.entry_path(e)).collect()
 }
 
 pub fn handle_init_copy(app: &mut AppState) {
@@ -557,6 +541,35 @@ async fn compute_task_totals(
 ///
 /// A failure names its reason — an incomplete move, say — instead of a bare
 /// count, so a partial transfer is not mistaken for a clean one.
+/// Runs every path of one copy/move task and reports what actually happened.
+///
+/// A skipped conflict or a cancelled transfer leaves the source in place, so a
+/// move only counts as successful when the source is gone afterwards; those
+/// paths are returned so search tabs can prune them.
+async fn transfer_paths(
+    paths: &[PathBuf],
+    ctx: &CopyMoveTask<'_>,
+    decision_state: &mut crate::fs::ops::DecisionState,
+    src_provider: &dyn FileSystemProvider,
+    cancel: &AtomicBool,
+) -> (Vec<String>, Vec<PathBuf>) {
+    let mut failures = Vec::new();
+    let mut moved_paths = Vec::new();
+    for src in paths {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            break;
+        }
+        if let Err(e) = process_single_path(src, ctx, decision_state).await {
+            failures.push(e);
+        } else if ctx.transfer.action == crate::state::CopyMoveAction::Move
+            && !src_provider.exists(src).await
+        {
+            moved_paths.push(src.clone());
+        }
+    }
+    (failures, moved_paths)
+}
+
 fn report_transfer_status(
     tx: &crate::tasks::EventBus,
     id: usize,
@@ -689,8 +702,6 @@ pub fn spawn_copy_move_task(
                     return;
                 }
 
-                let mut failures = Vec::new();
-
                 // One transfer owns the fs pair, the task-wide counters and the
                 // decision channel; every path of this task shares it.
                 let transfer = crate::fs::ops::Transfer {
@@ -717,13 +728,19 @@ pub fn spawn_copy_move_task(
                     use_rsync,
                 };
 
-                for src in &paths {
-                    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                        break;
-                    }
-                    if let Err(e) = process_single_path(src, &ctx, &mut decision_state).await {
-                        failures.push(e);
-                    }
+                let (failures, moved_paths) = transfer_paths(
+                    &paths,
+                    &ctx,
+                    &mut decision_state,
+                    src_provider.as_ref(),
+                    &cancel,
+                )
+                .await;
+
+                if !moved_paths.is_empty() {
+                    tx.send(crate::tasks::UiEvent::Fs(
+                        crate::tasks::FsEvent::SearchPathsRemoved { paths: moved_paths },
+                    ));
                 }
 
                 report_transfer_status(

@@ -15,6 +15,7 @@ async fn test_handle_edit_invalid_command_sets_error() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     };
     let mut app = AppState::test_default();
     app.panels.left.tabs[0].entries = vec![entry];

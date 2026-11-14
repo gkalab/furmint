@@ -106,6 +106,7 @@ fn test_is_executable() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         };
 
         assert!(is_executable(&file_path, &entry));
@@ -132,6 +133,7 @@ fn test_is_executable_from_attributes() {
             modified: None,
             attributes: "-rwxr-xr-x".to_string(),
             selected: false,
+            full_path: None,
         };
 
         // Use a non-existent path to force fallback to attributes parsing
@@ -147,6 +149,7 @@ fn test_is_executable_from_attributes() {
             modified: None,
             attributes: "-rw-r--r--".to_string(),
             selected: false,
+            full_path: None,
         };
 
         assert!(!is_executable(&fake_path, &non_executable_entry));
@@ -160,6 +163,7 @@ fn test_is_executable_from_attributes() {
             modified: None,
             attributes: "drwxr-xr-x".to_string(),
             selected: false,
+            full_path: None,
         };
 
         assert!(!is_executable(&fake_path, &dir_entry));
@@ -173,6 +177,7 @@ fn test_is_executable_from_attributes() {
             modified: None,
             attributes: "-rwx------".to_string(),
             selected: false,
+            full_path: None,
         };
 
         assert!(is_executable(&fake_path, &user_exec_entry));
@@ -189,6 +194,7 @@ fn test_is_executable_from_attributes() {
             modified: None,
             attributes: "<FILE>".to_string(),
             selected: false,
+            full_path: None,
         };
 
         let fake_path = std::path::PathBuf::from("C:\\nonexistent\\program.exe");
@@ -214,6 +220,7 @@ fn test_is_executable_from_attributes() {
             modified: None,
             attributes: "<DIR>".to_string(),
             selected: false,
+            full_path: None,
         };
         assert!(!is_executable(&fake_path, &dir_entry));
     }
@@ -245,6 +252,7 @@ fn test_is_executable_from_unix_attributes_on_every_platform() {
         modified: None,
         attributes: attributes.to_string(),
         selected: false,
+        full_path: None,
     };
 
     let remote_path = std::path::PathBuf::from("/usr/local/bin/deploy");

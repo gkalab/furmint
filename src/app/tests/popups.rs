@@ -29,7 +29,7 @@ async fn test_help_state_reset() {
 #[test]
 fn popup_visibility_matches_any_visible_for_every_kind() {
     let kinds: Vec<PopupKind> = PopupKind::all().collect();
-    assert_eq!(kinds.len(), 18);
+    assert_eq!(kinds.len(), 19);
 
     for kind in kinds {
         let mut popups = crate::app::Popups::new();

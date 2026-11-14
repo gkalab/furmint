@@ -26,6 +26,7 @@ async fn test_app_with_entry(name: &str, is_dir: bool, path: &std::path::Path) -
         modified: None,
         attributes: String::from("-rw-r--r--"),
         selected: false,
+        full_path: None,
     });
     tab.cursor = 0;
     let mut left_tm = crate::app_state::tabs::TabManager::new(path).await.unwrap();
@@ -229,6 +230,7 @@ async fn test_rename_confirmed_overwrite_replaces_existing() {
         modified: None,
         attributes: "-rw-r--r--".to_string(),
         selected: false,
+        full_path: None,
     });
     tab.cursor = 0;
     tab.provider = Arc::new(SftpLikeFs {

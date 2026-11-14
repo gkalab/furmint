@@ -83,6 +83,7 @@ pub(super) async fn build_dir_listing(
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     });
 
     for (name, meta) in names.iter().zip(&metas) {
@@ -108,6 +109,7 @@ pub(super) async fn build_dir_listing(
             modified,
             attributes: format_sftp_permissions(meta.permissions.unwrap_or(0)),
             selected: false,
+            full_path: None,
         });
     }
     Ok(result)

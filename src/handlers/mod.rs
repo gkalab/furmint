@@ -47,6 +47,7 @@ pub mod clipboard_utils;
 pub mod editor;
 pub mod external;
 pub mod file_filter;
+pub mod file_search;
 pub mod file_viewer;
 pub mod input;
 pub mod input_utils;

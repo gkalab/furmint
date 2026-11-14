@@ -42,6 +42,7 @@ pub struct KeyboardConfig {
     pub add_bookmark: Option<Vec<String>>,
     pub open_bookmarks: Option<Vec<String>>,
     pub viewer_search: Option<Vec<String>>,
+    pub file_search: Option<Vec<String>>,
     pub viewer_search_next: Option<Vec<String>>,
     pub viewer_search_prev: Option<Vec<String>>,
     pub tab_move_left: Option<Vec<String>>,
@@ -179,6 +180,7 @@ pub fn default_keyboard_config() -> KeyboardConfig {
         add_bookmark: Some(vec!["Ctrl-b".to_string()]),
         open_bookmarks: Some(vec!["Ctrl-d".to_string()]),
         viewer_search: Some(vec!["Ctrl-f".to_string()]),
+        file_search: Some(vec!["Ctrl-f".to_string()]),
         viewer_search_next: Some(vec!["n".to_string()]),
         viewer_search_prev: Some(vec!["N".to_string()]),
         tab_move_left: Some(vec!["Ctrl-Shift-Left".to_string()]),
@@ -249,6 +251,7 @@ pub fn merge_keyboard_config(
         add_bookmark: merge_opt!(add_bookmark),
         open_bookmarks: merge_opt!(open_bookmarks),
         viewer_search: merge_opt!(viewer_search),
+        file_search: merge_opt!(file_search),
         viewer_search_next: merge_opt!(viewer_search_next),
         viewer_search_prev: merge_opt!(viewer_search_prev),
         tab_move_left: merge_opt!(tab_move_left),
@@ -319,10 +322,11 @@ pub fn merge_global_config(
 ///
 /// Returns an error if duplicate key bindings are found.
 pub fn validate_keyboard_config(config: &KeyboardConfig) -> Result<()> {
-    use std::collections::HashMap;
-    let mut keys_to_actions: HashMap<String, String> = HashMap::new();
-
-    let fields = [
+    // Bindings belong to one of two scopes: the main panels and the file
+    // viewer. A key may mean different things in each (notably `Ctrl-F`:
+    // find files in a panel, search in the viewer), but a genuine duplicate
+    // inside one scope is still an error.
+    let main_fields = [
         ("new_file", &config.new_file),
         ("quit", &config.quit),
         ("enter_dir", &config.enter_dir),
@@ -359,19 +363,30 @@ pub fn validate_keyboard_config(config: &KeyboardConfig) -> Result<()> {
         ("rename_tab", &config.rename_tab),
         ("add_bookmark", &config.add_bookmark),
         ("open_bookmarks", &config.open_bookmarks),
-        ("viewer_search", &config.viewer_search),
-        ("viewer_search_next", &config.viewer_search_next),
-        ("viewer_search_prev", &config.viewer_search_prev),
+        ("file_search", &config.file_search),
         ("tab_move_left", &config.tab_move_left),
         ("tab_move_right", &config.tab_move_right),
         ("file_filter", &config.file_filter),
         ("toggle_hidden", &config.toggle_hidden),
     ];
+    let viewer_fields = [
+        ("viewer_search", &config.viewer_search),
+        ("viewer_search_next", &config.viewer_search_next),
+        ("viewer_search_prev", &config.viewer_search_prev),
+    ];
 
-    for (name, keys) in fields {
+    validate_keybinding_scope(&main_fields)?;
+    validate_keybinding_scope(&viewer_fields)
+}
+
+/// Rejects duplicate keys inside one binding scope.
+fn validate_keybinding_scope(fields: &[(&str, &Option<Vec<String>>)]) -> Result<()> {
+    use std::collections::HashMap;
+    let mut keys_to_actions: HashMap<&str, &str> = HashMap::new();
+    for &(name, keys) in fields {
         if let Some(keys) = keys {
             for key in keys {
-                if let Some(other_action) = keys_to_actions.insert(key.clone(), name.to_string())
+                if let Some(other_action) = keys_to_actions.insert(key, name)
                     && other_action != name
                 {
                     return Err(anyhow!(
@@ -381,7 +396,6 @@ pub fn validate_keyboard_config(config: &KeyboardConfig) -> Result<()> {
             }
         }
     }
-
     Ok(())
 }
 

@@ -126,7 +126,7 @@ pub(super) async fn handle_right_click(app: &mut AppState, x: u16, y: u16) {
         tab.cursor = cursor_row;
     }
 
-    let full_path = tab.current_dir.join(&tab.entries[row_idx].name);
+    let full_path = tab.entry_path(&tab.entries[row_idx]);
 
     // Refresh the panel in case the context menu action changed files.
     crate::handlers::navigation::update_viewer_content(app).await;

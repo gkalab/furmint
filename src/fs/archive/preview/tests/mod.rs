@@ -20,6 +20,7 @@ fn test_build_archive_tree() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     );
 
@@ -33,6 +34,7 @@ fn test_build_archive_tree() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     );
 
@@ -46,6 +48,7 @@ fn test_build_archive_tree() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     );
 

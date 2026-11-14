@@ -38,6 +38,7 @@ async fn test_handle_clipboard_action_sets_message() {
         modified: None,
         attributes: String::new(),
         selected: true,
+        full_path: None,
     }];
     let mut app = minimal_state_with_entries(PanelSide::Left, entries, vec![], 0, 0);
 

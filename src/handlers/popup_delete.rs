@@ -27,7 +27,7 @@ pub fn handle_init_delete(app: &mut AppState, permanent: bool) {
     let mut selected: Vec<_> = tab
         .get_selected_entries()
         .iter()
-        .map(|e| tab.current_dir.join(&e.name))
+        .map(|e| tab.entry_path(e))
         .collect();
 
     // Fall back to the entry under the cursor. The cursor always sits on a
@@ -36,7 +36,7 @@ pub fn handle_init_delete(app: &mut AppState, permanent: bool) {
         && let Some(entry) = tab.current_entry()
         && entry.name != ".."
     {
-        selected.push(tab.current_dir.join(&entry.name));
+        selected.push(tab.entry_path(entry));
     }
 
     if selected.is_empty() {
@@ -66,9 +66,17 @@ pub fn handle_confirm_delete(app: &mut AppState) {
         .spawn_queued_task(&name, move |cancel, tx, id| async move {
             let total = paths.len();
             let mut success = 0;
+            let mut succeeded_paths = Vec::new();
             let mut failures = Vec::new();
             for (i, path) in paths.iter().enumerate() {
                 if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    if !succeeded_paths.is_empty() {
+                        tx.send(crate::tasks::UiEvent::Fs(
+                            crate::tasks::FsEvent::SearchPathsRemoved {
+                                paths: std::mem::take(&mut succeeded_paths),
+                            },
+                        ));
+                    }
                     tx.send(crate::tasks::UiEvent::Task(
                         crate::tasks::TaskEvent::UpdateStatus {
                             task_id: id,
@@ -94,7 +102,10 @@ pub fn handle_confirm_delete(app: &mut AppState) {
                 };
 
                 match result {
-                    Ok(()) => success += 1,
+                    Ok(()) => {
+                        success += 1;
+                        succeeded_paths.push(path.clone());
+                    }
                     Err(e) => failures.push(format!("{}: {e}", path.display())),
                 }
                 tx.send(crate::tasks::UiEvent::Task(
@@ -102,6 +113,13 @@ pub fn handle_confirm_delete(app: &mut AppState) {
                         task_id: id,
                         processed: i + 1,
                         total,
+                    },
+                ));
+            }
+            if !succeeded_paths.is_empty() {
+                tx.send(crate::tasks::UiEvent::Fs(
+                    crate::tasks::FsEvent::SearchPathsRemoved {
+                        paths: succeeded_paths,
                     },
                 ));
             }

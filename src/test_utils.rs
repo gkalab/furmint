@@ -37,6 +37,7 @@ pub fn create_test_tab() -> Tab {
         visible_indices: Vec::new(),
         filter: crate::state::FileFilterState::new(),
         show_hidden: true,
+        search_view: None,
     };
     // The visible listing is the cursor's coordinate space, so a tab built by
     // hand must materialise it just like `Tab::new` does.
@@ -56,6 +57,7 @@ pub fn create_test_tab_with_entries() -> Tab {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "dir1".to_string(),
@@ -65,6 +67,7 @@ pub fn create_test_tab_with_entries() -> Tab {
             modified: None,
             attributes: "drwxr-xr-x".to_string(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "file1.txt".to_string(),
@@ -74,6 +77,7 @@ pub fn create_test_tab_with_entries() -> Tab {
             modified: None,
             attributes: "-rw-r--r--".to_string(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "file2.txt".to_string(),
@@ -83,6 +87,7 @@ pub fn create_test_tab_with_entries() -> Tab {
             modified: None,
             attributes: "-rw-r--r--".to_string(),
             selected: false,
+            full_path: None,
         },
     ];
 
@@ -103,6 +108,7 @@ pub fn create_test_tab_with_entries() -> Tab {
         visible_indices: Vec::new(),
         filter: crate::state::FileFilterState::new(),
         show_hidden: true,
+        search_view: None,
     };
     // The visible listing is the cursor's coordinate space, so a tab built by
     // hand must materialise it just like `Tab::new` does.
@@ -370,6 +376,7 @@ impl FileSystemProvider for StdFileSystem {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         });
         let mut rd = tokio::fs::read_dir(path)
             .await
@@ -390,6 +397,7 @@ impl FileSystemProvider for StdFileSystem {
                 modified: None,
                 attributes: String::new(),
                 selected: false,
+                full_path: None,
             });
         }
         Ok(result)

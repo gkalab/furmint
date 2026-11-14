@@ -119,6 +119,7 @@ impl ArchiveFormat for GzipHandler {
             modified: mtime,
             attributes,
             selected: false,
+            full_path: None,
         };
 
         let mut entries_map = std::collections::HashMap::new();

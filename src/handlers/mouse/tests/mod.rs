@@ -39,6 +39,7 @@ fn setup_test_app() -> AppState {
             modified: None,
             attributes: "-rw-r--r--".to_string(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "file2.txt".to_string(),
@@ -48,6 +49,7 @@ fn setup_test_app() -> AppState {
             modified: None,
             attributes: "-rw-r--r--".to_string(),
             selected: false,
+            full_path: None,
         },
     ];
     app.panels.left.active_tab_mut().entries = entries;
@@ -68,6 +70,7 @@ fn file_entries(count: usize) -> Vec<FileEntry> {
             is_symlink: false,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         })
         .collect()
 }
@@ -125,6 +128,7 @@ fn listing_entry(name: &str, is_dir: bool, is_symlink: bool) -> FileEntry {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }
 }
 

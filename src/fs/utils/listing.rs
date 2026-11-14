@@ -42,6 +42,7 @@ pub fn list_dir(path: &Path) -> Result<Vec<FileEntry>> {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     });
     for entry in fs::read_dir(&path)? {
         let entry = entry?;

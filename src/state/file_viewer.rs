@@ -369,6 +369,7 @@ impl FileViewerState {
                 modified: None,
                 attributes: String::new(),
                 selected: false,
+                full_path: None,
             },
             hidden: false,
             executable: false,

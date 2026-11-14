@@ -1,4 +1,5 @@
 //! Test suite for `app_state::tabs`.
+mod file_search;
 mod search_multi_tab;
 mod tabs;
 
@@ -67,6 +68,7 @@ fn entry(name: &str, is_dir: bool, attributes: &str) -> FileEntry {
         modified: None,
         attributes: attributes.to_string(),
         selected: false,
+        full_path: None,
     }
 }
 

@@ -50,7 +50,7 @@ pub(super) fn style_for_entry(
         entry.is_dir,
         entry.is_symlink,
         entry.is_hidden(unix_attributes),
-        crate::fs::utils::is_executable(&current_dir.join(&entry.name), entry),
+        crate::fs::utils::is_executable(&entry.resolved_path(current_dir), entry),
         palette,
     )
 }
@@ -166,7 +166,7 @@ fn entry_icon(entry: &FileEntry, current_dir: &Path) -> &'static str {
         &entry.name,
         entry.is_dir,
         entry.is_symlink,
-        crate::fs::utils::is_executable(&current_dir.join(&entry.name), entry),
+        crate::fs::utils::is_executable(&entry.resolved_path(current_dir), entry),
     )
 }
 
@@ -262,7 +262,7 @@ pub(super) fn render_entry_row<'a>(
 
     // Check if we have a cached size for this directory
     let size_to_display = if entry.is_dir && entry.name != ".." {
-        let full_path = ctx.current_dir.join(&entry.name);
+        let full_path = entry.resolved_path(ctx.current_dir);
         ctx.dir_sizes.get(&full_path).copied()
     } else {
         None

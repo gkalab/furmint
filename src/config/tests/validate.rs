@@ -34,6 +34,40 @@ fn test_validate_keyboard_config_same_action_no_conflict() {
 }
 
 #[test]
+fn test_file_search_default_binding() {
+    let config = default_keyboard_config();
+    assert_eq!(config.file_search, Some(vec!["Ctrl-f".to_string()]));
+}
+
+#[test]
+fn test_file_search_may_share_ctrl_f_with_viewer_search() {
+    let config = default_keyboard_config();
+    assert_eq!(config.file_search, config.viewer_search);
+    assert!(
+        validate_keyboard_config(&config).is_ok(),
+        "panel and viewer scopes are independent"
+    );
+}
+
+#[test]
+fn test_main_scope_duplicate_is_rejected() {
+    let mut config = default_keyboard_config();
+    config.file_search = Some(vec!["Ctrl-q".to_string()]);
+    let err = validate_keyboard_config(&config).unwrap_err().to_string();
+    assert!(err.contains("Keybinding conflict"), "{err}");
+    assert!(err.contains("file_search"), "{err}");
+}
+
+#[test]
+fn test_viewer_scope_duplicate_is_rejected() {
+    let mut config = default_keyboard_config();
+    config.viewer_search_next = Some(vec!["Ctrl-f".to_string()]);
+    let err = validate_keyboard_config(&config).unwrap_err().to_string();
+    assert!(err.contains("Keybinding conflict"), "{err}");
+    assert!(err.contains("viewer_search"), "{err}");
+}
+
+#[test]
 fn test_toggle_hidden_default_binding() {
     let config = default_keyboard_config();
     assert_eq!(

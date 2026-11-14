@@ -9,6 +9,7 @@ mod drive_select;
 mod empty_trash;
 mod error;
 mod file_filter;
+mod file_search;
 mod file_viewer;
 pub mod help;
 pub mod host_key;
@@ -29,6 +30,7 @@ pub use drive_select::{Drive, DriveSelectState};
 pub use empty_trash::EmptyTrashState;
 pub use error::ErrorState;
 pub use file_filter::{FileFilterState, compile_glob, effective_glob};
+pub use file_search::FileSearchState;
 pub use file_viewer::{
     ContentLoadResult, DirectoryListingRow, FileViewerSearchState, FileViewerState, HighlightBatch,
     HighlightWorker, ImageLoadResult, parse_hex_color,

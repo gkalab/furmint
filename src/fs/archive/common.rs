@@ -187,6 +187,7 @@ pub fn add_to_tree<S: BuildHasher + Default>(
         modified: meta.modified,
         attributes: meta.attributes,
         selected: false,
+        full_path: None,
     };
 
     entries_map.insert(path.clone(), entry);
@@ -225,6 +226,7 @@ pub fn add_to_tree<S: BuildHasher + Default>(
                     modified: None,
                     attributes: "dr-xr-xr-x".to_string(),
                     selected: false,
+                    full_path: None,
                 };
                 entries_map.insert(p_norm.to_path_buf(), implicit_entry);
                 if let Some(pp) = p_norm.parent() {

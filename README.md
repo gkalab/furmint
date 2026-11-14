@@ -59,6 +59,7 @@ Run `fm --create-config` to generate a default configuration.
 - `Delete`: Delete
 - `Ctrl+Q`: Quit
 - `Ctrl+P`: Search/select recently used directories
+- `Ctrl+F`: Find files and directories recursively
 - `Ctrl+T`: New tab
 - `Ctrl+N`: Open SSH connection
 - `Alt+.`: Show/hide hidden files and directories

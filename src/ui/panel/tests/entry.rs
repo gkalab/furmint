@@ -13,6 +13,7 @@ fn entry(name: &str, is_dir: bool, is_symlink: bool, attributes: &str) -> FileEn
         modified: None,
         attributes: attributes.to_string(),
         selected: false,
+        full_path: None,
     }
 }
 

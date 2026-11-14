@@ -16,9 +16,9 @@ use termina::event::{Modifiers, MouseButton, MouseEvent, MouseEventKind};
 pub use self::drag::tick_viewer_autoscroll;
 pub(crate) use self::popup::{
     handle_bookmark_popup_mouse, handle_copy_move_popup_mouse, handle_create_directory_popup_mouse,
-    handle_create_file_popup_mouse, handle_help_popup_mouse, handle_rename_popup_mouse,
-    handle_rename_tab_popup_mouse, handle_ssh_password_popup_mouse, handle_ssh_popup_mouse,
-    handle_viewer_search_popup_mouse,
+    handle_create_file_popup_mouse, handle_file_search_popup_mouse, handle_help_popup_mouse,
+    handle_rename_popup_mouse, handle_rename_tab_popup_mouse, handle_ssh_password_popup_mouse,
+    handle_ssh_popup_mouse, handle_viewer_search_popup_mouse,
 };
 pub(crate) use self::scroll::is_in_rect;
 

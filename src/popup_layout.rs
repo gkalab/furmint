@@ -42,6 +42,13 @@ pub struct BookmarkGeometry {
     pub confirmation_buttons: ButtonGeometry,
 }
 
+/// Geometry of the Find Files dialog: its text field. The dialog has no
+/// buttons; `Enter` starts the search and `Esc` cancels it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FileSearchGeometry {
+    pub input_area: Rect,
+}
+
 /// Every popup's frame geometry for one frame.
 ///
 /// Popups that are hidden get empty geometry, so a stale area can never be
@@ -60,6 +67,7 @@ pub struct PopupLayout {
     pub bookmark: BookmarkGeometry,
     pub fuzzy_search: ListGeometry,
     pub help: ListGeometry,
+    pub file_search: FileSearchGeometry,
 }
 
 impl PopupLayout {
@@ -118,6 +126,25 @@ pub fn compute_popup_layout(app: &AppState, screen: Rect) -> PopupLayout {
         ),
         fuzzy_search: fuzzy_search_geometry(screen, app.fuzzy_search.list.is_visible),
         help: help_geometry(screen, popups.help.is_visible),
+        file_search: file_search_geometry(screen, popups.file_search.is_visible),
+    }
+}
+
+/// Width of the Find Files dialog. Its height is the shared input-popup
+/// height (a titled one: 7 rows).
+pub const FILE_SEARCH_WIDTH: u16 = 60;
+
+/// Geometry of the Find Files dialog.
+///
+/// The dialog renders through the shared titled input popup, so the field
+/// area is exactly [`crate::ui::ui_utils::input_popup_text_area`].
+#[must_use]
+pub fn file_search_geometry(screen: Rect, visible: bool) -> FileSearchGeometry {
+    if !visible {
+        return FileSearchGeometry::default();
+    }
+    FileSearchGeometry {
+        input_area: crate::ui::ui_utils::input_popup_text_area(FILE_SEARCH_WIDTH, true, screen),
     }
 }
 

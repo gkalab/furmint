@@ -196,5 +196,6 @@ fn entry(name: &str, is_dir: bool, is_symlink: bool, size: Option<u64>) -> FileE
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }
 }

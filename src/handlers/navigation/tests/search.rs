@@ -11,6 +11,7 @@ async fn test_handle_type_char() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "banana".to_string(),
@@ -20,6 +21,7 @@ async fn test_handle_type_char() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -48,6 +50,7 @@ async fn test_handle_type_char_fuzzy_fallback() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "banana.txt".to_string(),
@@ -57,6 +60,7 @@ async fn test_handle_type_char_fuzzy_fallback() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "Cargo.toml".to_string(),
@@ -66,6 +70,7 @@ async fn test_handle_type_char_fuzzy_fallback() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -105,6 +110,7 @@ async fn test_handle_type_char_populates_matching_indices() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abcd".to_string(),
@@ -114,6 +120,7 @@ async fn test_handle_type_char_populates_matching_indices() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abce".to_string(),
@@ -123,6 +130,7 @@ async fn test_handle_type_char_populates_matching_indices() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "ace".to_string(),
@@ -132,6 +140,7 @@ async fn test_handle_type_char_populates_matching_indices() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -160,6 +169,7 @@ async fn test_search_navigation_multiple_matches() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abcd".to_string(),
@@ -169,6 +179,7 @@ async fn test_search_navigation_multiple_matches() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abce".to_string(),
@@ -178,6 +189,7 @@ async fn test_search_navigation_multiple_matches() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "ace".to_string(),
@@ -187,6 +199,7 @@ async fn test_search_navigation_multiple_matches() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -234,6 +247,7 @@ async fn test_search_navigation_wrap_around() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "aab".to_string(),
@@ -243,6 +257,7 @@ async fn test_search_navigation_wrap_around() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "aac".to_string(),
@@ -252,6 +267,7 @@ async fn test_search_navigation_wrap_around() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -286,6 +302,7 @@ async fn test_search_single_match_ignores_arrows() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abc".to_string(),
@@ -295,6 +312,7 @@ async fn test_search_single_match_ignores_arrows() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -328,6 +346,7 @@ async fn test_esc_resets_search() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "banana".to_string(),
@@ -337,6 +356,7 @@ async fn test_esc_resets_search() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -367,6 +387,7 @@ async fn test_search_restarts_timer() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abcd".to_string(),
@@ -376,6 +397,7 @@ async fn test_search_restarts_timer() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abce".to_string(),
@@ -385,6 +407,7 @@ async fn test_search_restarts_timer() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -412,6 +435,7 @@ async fn test_timeout_resets_search_state() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abcd".to_string(),
@@ -421,6 +445,7 @@ async fn test_timeout_resets_search_state() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "xyz".to_string(),
@@ -430,6 +455,7 @@ async fn test_timeout_resets_search_state() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -476,6 +502,7 @@ async fn test_periodic_reset_expired_search() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "abcd".to_string(),
@@ -485,6 +512,7 @@ async fn test_periodic_reset_expired_search() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);
@@ -529,6 +557,7 @@ async fn test_handle_type_char_populates_highlights() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "other.txt".to_string(),
@@ -538,6 +567,7 @@ async fn test_handle_type_char_populates_highlights() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let mut app = test_app(entries);

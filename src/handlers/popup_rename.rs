@@ -9,18 +9,19 @@ pub fn handle_init_rename(app: &mut AppState) {
         return;
     }
 
-    let (current_dir, entry) = {
-        let panel = app.active_tab();
-        (panel.current_dir.clone(), panel.current_entry().cloned())
-    };
+    let entry = app.active_tab().current_entry().cloned();
+    let parent_dir = entry.as_ref().and_then(|entry| {
+        app.active_tab()
+            .entry_path(entry)
+            .parent()
+            .map(std::path::Path::to_path_buf)
+    });
 
-    if let Some(entry) = entry {
+    if let (Some(entry), Some(parent_dir)) = (entry, parent_dir) {
         if entry.name == ".." {
             return;
         }
-        app.popups
-            .rename
-            .show(entry.name, current_dir, entry.is_dir);
+        app.popups.rename.show(entry.name, parent_dir, entry.is_dir);
     }
 }
 
@@ -114,6 +115,14 @@ pub(crate) async fn perform_rename(app: &mut AppState, overwrite: bool) {
     };
 
     match result {
+        Ok(()) if panel.is_search() => {
+            // A streamed result list is a snapshot of the search root, not a
+            // listing of it: rewrite the affected rows in place.
+            panel.apply_search_rename(&old_path, &new_path, &new_name);
+            if app.is_any_tab_on_network_share() {
+                app.refresh_active_tabs().await;
+            }
+        }
         Ok(()) => {
             // panel is already borrowed mutably
             match panel.provider.list_dir(&panel.current_dir).await {

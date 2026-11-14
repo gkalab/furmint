@@ -30,6 +30,7 @@ fn make_fileentry(name: &str, selected: bool, is_dir: bool) -> FileEntry {
         modified: None,
         attributes: String::new(),
         selected,
+        full_path: None,
     }
 }
 
@@ -52,6 +53,7 @@ fn make_tab(path: &str, entries: Vec<FileEntry>, cursor: usize) -> Tab {
         visible_indices: Vec::new(),
         filter: crate::state::FileFilterState::new(),
         show_hidden: true,
+        search_view: None,
     };
     // Real tabs always carry a populated visible set; `is_visible` reads it.
     tab.recompute_visible_indices();

@@ -282,5 +282,6 @@ fn listing_entry(name: &str, is_dir: bool, is_symlink: bool) -> crate::fs::utils
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }
 }

@@ -66,6 +66,7 @@ async fn test_drive_navigation_matches_opposite_pane() {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         let right_tab = Tab {
             provider: provider.clone(),
@@ -84,6 +85,7 @@ async fn test_drive_navigation_matches_opposite_pane() {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         app.panels.left.tabs = vec![left_tab];
         app.panels.right.tabs = vec![right_tab];
@@ -140,6 +142,7 @@ async fn test_drive_navigation_matches_opposite_pane() {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         let right_tab = Tab {
             provider: provider.clone(),
@@ -158,6 +161,7 @@ async fn test_drive_navigation_matches_opposite_pane() {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         app.panels.left.tabs = vec![left_tab];
         app.panels.right.tabs = vec![right_tab];
@@ -214,6 +218,7 @@ async fn test_drive_navigation_matches_opposite_pane() {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         let right_tab = Tab {
             provider: provider.clone(),
@@ -232,6 +237,7 @@ async fn test_drive_navigation_matches_opposite_pane() {
             visible_indices: Vec::new(),
             filter: crate::state::FileFilterState::new(),
             show_hidden: true,
+            search_view: None,
         };
         app.panels.left.tabs = vec![left_tab];
         app.panels.right.tabs = vec![right_tab];
@@ -289,6 +295,7 @@ async fn test_drive_navigation_uses_exact_mount_path() {
         visible_indices: Vec::new(),
         filter: crate::state::FileFilterState::new(),
         show_hidden: true,
+        search_view: None,
     };
 
     // Test Case 1: Selecting /mnt on Left (active) while Right is on /mnt/data.

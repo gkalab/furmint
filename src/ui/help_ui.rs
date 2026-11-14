@@ -115,6 +115,7 @@ fn build_help_categories(
 ) -> Vec<(&'static str, Vec<(&'static str, &Option<Vec<String>>)>)> {
     let base_nav = vec![
         ("History Search", &keyboard.search),
+        ("Find Files", &keyboard.file_search),
         ("Enter Dir", &keyboard.enter_dir),
         ("Up Dir", &keyboard.up_dir),
         ("New Tab", &keyboard.new_tab),

@@ -224,8 +224,9 @@ async fn handle_watcher_event(event: crate::fs::watcher::WatcherEvent, app: &mut
                 tab: &mut crate::app_state::tabs::Tab,
                 paths: &[std::path::PathBuf],
             ) {
-                // Watcher only supports local filesystem
-                if !tab.provider.is_local() {
+                // Watcher only supports local filesystem; a search tab is a
+                // streamed snapshot and is never reloaded from disk.
+                if !tab.provider.is_local() || tab.is_search() {
                     return;
                 }
 

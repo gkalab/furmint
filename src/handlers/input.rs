@@ -4,6 +4,7 @@ use crate::config::KeyboardConfig;
 use crate::handlers::{
     editor::handle_edit,
     file_filter::handle_init_file_filter,
+    file_search::handle_init_file_search,
     input_utils::keyevent_to_string,
     navigation::{
         handle_directory_up, handle_down, handle_down_search, handle_end, handle_enter_directory,
@@ -161,9 +162,28 @@ pub async fn handle_main_panel_event(
         return false;
     }
 
+    // Recursive file search
+    if handle_file_search_shortcut(app, keyboard, &shortcut) {
+        return false;
+    }
+
     // Fallback to basic type/nav handling
     handle_basic_nav(app, code, modifiers).await;
 
+    false
+}
+
+fn handle_file_search_shortcut(
+    app: &mut AppState,
+    keyboard: &KeyboardConfig,
+    shortcut: &str,
+) -> bool {
+    if let Some(keys) = &keyboard.file_search
+        && keys.iter().any(|s| s == shortcut)
+    {
+        handle_init_file_search(app);
+        return true;
+    }
     false
 }
 
@@ -347,14 +367,14 @@ fn handle_calc_dir_size(app: &mut AppState) {
         if !selected_dirs.is_empty() {
             // Calculate size for all selected directories
             for entry in selected_dirs {
-                let full_path = current_dir.join(&entry.name);
+                let full_path = tab.entry_path(entry);
                 dirs_to_calc.push((full_path, entry.name.clone(), tab.provider.clone()));
             }
         } else if let Some(entry) = tab.current_entry()
             && entry.is_dir
             && entry.name != ".."
         {
-            let full_path = current_dir.join(&entry.name);
+            let full_path = tab.entry_path(entry);
             dirs_to_calc.push((full_path, entry.name.clone(), tab.provider.clone()));
         }
 

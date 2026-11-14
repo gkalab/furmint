@@ -25,6 +25,7 @@ fn create_test_tab(name: &str, entries: Vec<FileEntry>) -> Tab {
         visible_indices: Vec::new(),
         filter: crate::state::FileFilterState::new(),
         show_hidden: true,
+        search_view: None,
     };
     tab.recompute_visible_indices();
     tab
@@ -42,6 +43,7 @@ fn test_multi_tab_search_timeout() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         }],
     );
     left_tab.search.buffer = "a".to_string();
@@ -58,6 +60,7 @@ fn test_multi_tab_search_timeout() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         }],
     );
     right_tab.search.buffer = "b".to_string();
@@ -108,6 +111,7 @@ fn test_reload_optimization_and_persistence() {
                 modified: None,
                 attributes: String::new(),
                 selected: false,
+                full_path: None,
             },
             FileEntry {
                 name: "apple.txt".to_string(),
@@ -117,6 +121,7 @@ fn test_reload_optimization_and_persistence() {
                 modified: None,
                 attributes: String::new(),
                 selected: false,
+                full_path: None,
             },
         ],
     );
@@ -137,6 +142,7 @@ fn test_reload_optimization_and_persistence() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "..".to_string(),
@@ -146,6 +152,7 @@ fn test_reload_optimization_and_persistence() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let reloaded = tab.reload_preserving_state(reordered_entries);
@@ -168,6 +175,7 @@ fn test_reload_optimization_and_persistence() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
         FileEntry {
             name: "apple.txt".to_string(),
@@ -177,6 +185,7 @@ fn test_reload_optimization_and_persistence() {
             modified: None,
             attributes: String::new(),
             selected: false,
+            full_path: None,
         },
     ];
     let reloaded = tab.reload_preserving_state(changed_entries);

@@ -10,6 +10,7 @@ async fn test_handle_up_moves_cursor() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     };
     let mut app = test_app(vec![entry.clone(); 3]);
     app.panels.left.active_tab_mut().cursor = 2;
@@ -27,6 +28,7 @@ async fn test_handle_down_moves_cursor() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     };
     let mut app = test_app(vec![entry.clone(); 3]);
     handle_down(&mut app).await;
@@ -43,7 +45,8 @@ async fn test_handle_page_up_down() {
             size: None,
             modified: None,
             attributes: String::new(),
-            selected: false
+            selected: false,
+            full_path: None,
         };
         50
     ];
@@ -65,7 +68,8 @@ async fn test_handle_home_end() {
             size: None,
             modified: None,
             attributes: String::new(),
-            selected: false
+            selected: false,
+            full_path: None,
         };
         10
     ];
@@ -105,6 +109,7 @@ async fn test_handle_sort_and_toggle() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }];
     let mut app = test_app(entries);
 

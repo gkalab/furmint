@@ -118,6 +118,10 @@ fn route_input_popup_mouse(
         PopupKind::RenameTab => (60, &mut app.popups.rename_tab.new_name),
         PopupKind::CopyMove => (76, &mut app.popups.copy_move.destination_input),
         PopupKind::ViewerSearch => (60, &mut app.popups.viewer_search.query),
+        PopupKind::FileSearch => (
+            crate::popup_layout::FILE_SEARCH_WIDTH,
+            &mut app.popups.file_search.query,
+        ),
         _ => return false,
     };
 
@@ -206,6 +210,16 @@ pub(crate) async fn handle_viewer_search_popup_mouse(
     is_double_click: bool,
 ) -> bool {
     route_input_popup_mouse(app, PopupKind::ViewerSearch, event, is_double_click)
+}
+
+/// Mouse handler for the Find Files dialog's text field.
+#[allow(clippy::unused_async)] // uniform handler signature, awaited by the registry
+pub(crate) async fn handle_file_search_popup_mouse(
+    app: &mut AppState,
+    event: MouseEvent,
+    is_double_click: bool,
+) -> bool {
+    route_input_popup_mouse(app, PopupKind::FileSearch, event, is_double_click)
 }
 
 /// Mouse handler for the bookmark popup: clicks select a row (or a confirmation

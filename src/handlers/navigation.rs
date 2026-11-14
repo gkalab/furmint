@@ -74,7 +74,7 @@ fn archive_path_and_ext(app: &mut AppState) -> Option<(PathBuf, String, String)>
         if entry.is_dir {
             None
         } else {
-            let path = panel.current_dir.join(&entry.name);
+            let path = panel.entry_path(entry);
             if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                 let ext = ext.to_lowercase();
                 if [
@@ -213,7 +213,7 @@ pub async fn update_viewer_content(app: &mut AppState) {
         app.file_viewer.reset();
         return;
     };
-    let full_path = panel.current_dir.join(&entry.name);
+    let full_path = panel.entry_path(entry);
     let provider = panel.provider.clone();
     let size = entry.size;
     let max_file_size = 10 * 1024 * 1024;
@@ -247,7 +247,7 @@ pub async fn handle_enter_directory(app: &mut AppState) {
                 update_viewer_content(app).await;
             }
         } else {
-            let path = app.active_tab().current_dir.join(&entry.name);
+            let path = app.active_tab().entry_path(&entry);
             if let Err(e) = app.active_tab_mut().navigate_to(&path).await {
                 app.active_tab_mut().error = Some(format!("Error: {e}"));
             } else {
@@ -416,10 +416,13 @@ pub async fn handle_open_item(app: &mut AppState) {
         } else if app.active_tab().provider.is_local() {
             let (full_path, current_dir) = {
                 let panel = app.active_tab();
-                (
-                    panel.current_dir.join(&entry.name),
-                    panel.current_dir.clone(),
-                )
+                let full_path = panel.entry_path(&entry);
+                // An executable found by a search runs in its own directory, not
+                // in the search root.
+                let current_dir = full_path
+                    .parent()
+                    .map_or_else(|| panel.current_dir.clone(), std::path::Path::to_path_buf);
+                (full_path, current_dir)
             };
             let is_exe = crate::fs::utils::is_executable(&full_path, &entry);
 

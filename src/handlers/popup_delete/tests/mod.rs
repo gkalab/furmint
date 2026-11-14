@@ -19,6 +19,7 @@ async fn basic_app_with_entry(name: &str) -> AppState {
         modified: None,
         attributes: String::from("-rw-r--r--"),
         selected: false,
+        full_path: None,
     });
     tab.cursor = 0;
     let mut left_tm = crate::app_state::tabs::TabManager::new(&std::env::temp_dir())
@@ -70,6 +71,7 @@ async fn test_handle_init_delete_remote_has_no_trash() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     let left = crate::app_state::tabs::TabManager {
         tabs: vec![tab],
@@ -121,6 +123,7 @@ async fn test_handle_init_delete_declines_a_read_only_filesystem() {
         modified: None,
         attributes: String::new(),
         selected: false,
+        full_path: None,
     }]);
     tab.provider = std::sync::Arc::new(fs);
     let left = crate::app_state::tabs::TabManager {
@@ -171,4 +174,48 @@ async fn test_handle_confirm_delete_clears_selection() {
     assert!(app.popups.delete.is_visible);
     handle_delete_event(KeyCode::Enter, &mut app);
     assert!(!app.popups.delete.is_visible);
+}
+
+/// A delete that succeeded must tell search tabs to prune the vanished paths
+/// before the task reports completion.
+#[tokio::test]
+async fn test_delete_emits_search_paths_removed() {
+    use crate::tasks::{FsEvent, TaskEvent, TaskStatus};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let doomed = tmp.path().join("doomed.txt");
+    std::fs::write(&doomed, b"x").unwrap();
+
+    let (task_tx, mut task_rx) = mpsc::unbounded_channel::<UiEvent>();
+    let tab = Tab::new(tmp.path()).await.unwrap();
+    let manager = crate::app_state::tabs::TabManager {
+        tabs: vec![tab],
+        active_tab_index: 0,
+    };
+    let mut app = crate::test_utils::TestAppBuilder::new()
+        .left(manager)
+        .task_tx(task_tx)
+        .build();
+
+    app.popups.delete.show(vec![doomed.clone()], true, true);
+    // `show` defaults the choice to "no"; confirm explicitly with the
+    // destructive key instead of relying on Enter's selection.
+    handle_delete_event(KeyCode::Char('y'), &mut app);
+
+    let mut removed = None;
+    let status = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match task_rx.recv().await {
+                Some(UiEvent::Fs(FsEvent::SearchPathsRemoved { paths })) => removed = Some(paths),
+                Some(UiEvent::Task(TaskEvent::UpdateStatus { status, .. })) => break status,
+                None => panic!("the task channel closed before a status arrived"),
+                Some(_) => {}
+            }
+        }
+    })
+    .await
+    .expect("the delete must settle");
+
+    assert_eq!(status, TaskStatus::Completed);
+    assert_eq!(removed, Some(vec![doomed]));
 }

@@ -197,3 +197,93 @@ async fn test_report_transfer_status_surfaces_the_reason() {
     };
     assert_eq!(msg, "Completed with errors: 1 failed");
 }
+
+/// A successful move removes its source, so a search tab showing that source
+/// must be told to prune it. Copy leaves the source, so it emits nothing.
+#[tokio::test]
+async fn test_move_emits_search_paths_removed() {
+    use crate::tasks::{FsEvent, TaskEvent, TaskStatus, UiEvent};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("moved.txt");
+    std::fs::write(&src, b"x").unwrap();
+    let dest = tmp.path().join("dest");
+    std::fs::create_dir(&dest).unwrap();
+
+    let (task_tx, mut task_rx) = tokio::sync::mpsc::unbounded_channel::<UiEvent>();
+    let mut app = crate::test_utils::TestAppBuilder::new()
+        .task_tx(task_tx)
+        .build();
+
+    crate::handlers::popup_copy_move::spawn_copy_move_task(
+        &mut app,
+        Arc::new(LocalFs::new()),
+        Arc::new(LocalFs::new()),
+        vec![src.clone()],
+        dest.to_string_lossy().to_string(),
+        CopyMoveAction::Move,
+    );
+
+    let mut removed = None;
+    let status = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match task_rx.recv().await {
+                Some(UiEvent::Fs(FsEvent::SearchPathsRemoved { paths })) => {
+                    removed = Some(paths);
+                }
+                Some(UiEvent::Task(TaskEvent::UpdateStatus { status, .. })) => break status,
+                None => panic!("the task channel closed before a status arrived"),
+                Some(_) => {}
+            }
+        }
+    })
+    .await
+    .expect("the move must settle");
+
+    assert_eq!(status, TaskStatus::Completed);
+    assert_eq!(removed, Some(vec![src]), "the moved source is pruned");
+    assert!(dest.join("moved.txt").exists());
+}
+
+#[tokio::test]
+async fn test_copy_does_not_emit_search_paths_removed() {
+    use crate::tasks::{FsEvent, TaskEvent, TaskStatus, UiEvent};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("copied.txt");
+    std::fs::write(&src, b"x").unwrap();
+    let dest = tmp.path().join("dest");
+    std::fs::create_dir(&dest).unwrap();
+
+    let (task_tx, mut task_rx) = tokio::sync::mpsc::unbounded_channel::<UiEvent>();
+    let mut app = crate::test_utils::TestAppBuilder::new()
+        .task_tx(task_tx)
+        .build();
+
+    crate::handlers::popup_copy_move::spawn_copy_move_task(
+        &mut app,
+        Arc::new(LocalFs::new()),
+        Arc::new(LocalFs::new()),
+        vec![src.clone()],
+        dest.to_string_lossy().to_string(),
+        CopyMoveAction::Copy,
+    );
+
+    let mut removed = false;
+    let status = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match task_rx.recv().await {
+                Some(UiEvent::Fs(FsEvent::SearchPathsRemoved { .. })) => removed = true,
+                Some(UiEvent::Task(TaskEvent::UpdateStatus { status, .. })) => break status,
+                None => panic!("the task channel closed before a status arrived"),
+                Some(_) => {}
+            }
+        }
+    })
+    .await
+    .expect("the copy must settle");
+
+    assert_eq!(status, TaskStatus::Completed);
+    assert!(!removed, "a copy keeps its sources in the search view");
+    assert!(src.exists());
+}
