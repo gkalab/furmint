@@ -620,6 +620,24 @@ impl AppState {
                 && crate::fs::local::is_network_path(right_path))
     }
 
+    /// Returns the current spinner character if any tab is actively searching.
+    #[must_use]
+    pub fn search_spinner_frame(&self) -> Option<char> {
+        self.panels
+            .left
+            .tabs
+            .iter()
+            .chain(self.panels.right.tabs.iter())
+            .find(|t| t.is_searching())
+            .map(Tab::spinner_frame)
+    }
+
+    /// Returns true if any modal dialog or popup is currently visible.
+    #[must_use]
+    pub fn any_popup_visible(&self) -> bool {
+        self.popups.any_visible() || self.fuzzy_search.list.is_visible
+    }
+
     pub fn cleanup_sensitive_data(&mut self) {
         self.ssh_manager.clear_all_passwords();
     }

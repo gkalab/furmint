@@ -225,14 +225,17 @@ pub fn truncate_to_width(s: &str, max_width: usize) -> String {
 #[must_use]
 pub fn tab_area_width(tab: &Tab, icons: bool) -> u16 {
     let mut width = u16::try_from(display_width(&tab_display_title(tab)) + 2).unwrap_or(u16::MAX);
+    // While a file search is running, a 1-column spinner occupies the icon
+    // slot regardless of the `icons` setting.
+    if tab.is_searching() {
+        width += 1; // spinner character
+    } else if icons && tab.is_archive() {
+        width += 1; // archive icon
+    } else if icons && !tab.provider.is_local() {
+        width += 1; // remote icon
+    }
     if icons {
         width += 1; // left edge
-    }
-    if icons && tab.is_archive() {
-        width += 1; // archive icon
-    }
-    if icons && !tab.provider.is_local() && !tab.is_archive() {
-        width += 1; // remote icon
     }
     if icons {
         width += 1; // right edge

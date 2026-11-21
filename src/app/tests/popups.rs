@@ -101,3 +101,37 @@ async fn route_popup_key_prefers_the_higher_priority_popup() {
         "Help must not have been reached"
     );
 }
+
+#[test]
+fn test_any_popup_visible_and_search_spinner_frame() {
+    let mut app = AppState::test_default();
+    assert!(!app.any_popup_visible());
+    assert!(app.search_spinner_frame().is_none());
+
+    // Popups flip any_popup_visible
+    app.popups.set_popup_visible(PopupKind::Rename, true);
+    assert!(app.any_popup_visible());
+    app.popups.set_popup_visible(PopupKind::Rename, false);
+    assert!(!app.any_popup_visible());
+
+    // Fuzzy search flips any_popup_visible
+    app.fuzzy_search.list.is_visible = true;
+    assert!(app.any_popup_visible());
+    app.fuzzy_search.list.is_visible = false;
+    assert!(!app.any_popup_visible());
+
+    // Search tab provides search_spinner_frame
+    let search = Tab::new_search(
+        std::sync::Arc::new(crate::fs::local::LocalFs::new()),
+        std::path::PathBuf::from("/test"),
+        "*.rs".to_string(),
+        1,
+        true,
+        crate::app_state::tabs::SortSettings::default(),
+    );
+    app.panels.left.tabs.push(search);
+    assert!(app.search_spinner_frame().is_some());
+
+    app.panels.left.tabs[1].finish_search(None);
+    assert!(app.search_spinner_frame().is_none());
+}

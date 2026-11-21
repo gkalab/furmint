@@ -177,6 +177,39 @@ fn tab_width_includes_icons() {
 }
 
 #[test]
+fn tab_width_includes_search_spinner_while_running() {
+    let mut tab = Tab::new_search(
+        std::sync::Arc::new(crate::fs::local::LocalFs::new()),
+        std::path::PathBuf::from("/test"),
+        "*.rs".to_string(),
+        1,
+        true,
+        crate::app_state::tabs::SortSettings::default(),
+    );
+    // Tab title: "search: *.rs in /test" (custom title)
+    let base_title_width = display_width(&tab_display_title(&tab));
+    // While searching: title + 2 padding + 1 spinner
+    assert!(tab.is_searching());
+    assert_eq!(
+        tab_area_width(&tab, false),
+        (base_title_width + 2 + 1) as u16
+    );
+    assert_eq!(
+        tab_area_width(&tab, true),
+        (base_title_width + 2 + 1 + 2) as u16
+    );
+
+    // After finishing: spinner is gone
+    tab.finish_search(None);
+    assert!(!tab.is_searching());
+    assert_eq!(tab_area_width(&tab, false), (base_title_width + 2) as u16);
+    assert_eq!(
+        tab_area_width(&tab, true),
+        (base_title_width + 2 + 2) as u16
+    );
+}
+
+#[test]
 fn ascii_title_truncation_unchanged() {
     let mut tab = crate::test_utils::create_test_tab();
     tab.current_dir = std::path::PathBuf::from("abcdefghijklmnop"); // 16 > 15

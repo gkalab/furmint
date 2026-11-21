@@ -101,10 +101,12 @@ where
 
     let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
 
-    // Drives the viewer's selection auto-scroll while a drag is held past the
-    // edge. Idle ticks are cheap: they only do work when a drag is armed.
-    let mut autoscroll_interval = tokio::time::interval(std::time::Duration::from_millis(50));
-    autoscroll_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Drives fast UI updates: viewer selection auto-scroll while dragging past
+    // the edge, and the file-search busy spinner animation.
+    let mut fast_tick_interval = tokio::time::interval(std::time::Duration::from_millis(50));
+    fast_tick_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    let mut last_spinner_frame: Option<char> = None;
 
     let mut should_exit = false;
     let mut mouse_capture_active = app.global.mouse.unwrap_or(true);
@@ -151,26 +153,25 @@ where
                             }
                             // Handle task events
                             Some(event) = sources.task_rx.recv() => {
+                                let redraw = !matches!(
+                                    event,
+                                    crate::tasks::UiEvent::Fs(
+                                        crate::tasks::FsEvent::FileSearchResults { .. }
+                                    )
+                                ) || !app.any_popup_visible();
                                 dispatch_ui_event(event, app).await;
-                                draw_ui(terminal, app, palette, &keyboard, &mut mouse_capture_active)?;
+                                if redraw {
+                                    draw_ui(terminal, app, palette, &keyboard, &mut mouse_capture_active)?;
+                                }
                             }
                             _ = interval.tick() => {
-                                app.tasks.task_manager.cleanup_tasks();
-                                app.cleanup_archive_cache();
-                                // Reset search if timeout has expired
-                                reset_expired_search(app);
-                                // Poll watchers
-                                if let Some(w) = &mut app.watcher {
-                                    let _ = w.poll();
-                                }
-                                if let Some(w) = &mut app.remote_watcher {
-                                    let _ = w.poll();
-                                }
+                                handle_interval_tick(app);
                                 draw_ui(terminal, app, palette, &keyboard, &mut mouse_capture_active)?;
                             }
-                            // Keep scrolling a held viewer selection drag.
-                            _ = autoscroll_interval.tick() => {
-                                if crate::handlers::mouse::tick_viewer_autoscroll(app) {
+                            // Keep scrolling a held viewer selection drag, or advance the search spinner animation.
+                            _ = fast_tick_interval.tick() => {
+                                let autoscroll = crate::handlers::mouse::tick_viewer_autoscroll(app);
+                                if autoscroll || check_spinner_changed(app, &mut last_spinner_frame) {
                                     draw_ui(terminal, app, palette, &keyboard, &mut mouse_capture_active)?;
                                 }
                             }
@@ -323,6 +324,38 @@ where
 /// Returns true if the event is a quit event (Ctrl-q or Esc)
 pub async fn handle_event(ev: Event, app: &mut AppState, keyboard: &KeyboardConfig) -> bool {
     crate::handlers::main_handler::route_event(ev, app, keyboard).await
+}
+
+/// Advances the search spinner frame and returns `true` when a redraw is needed.
+///
+/// Returns `false` while a modal dialog is open so periodic terminal redraws do not
+/// cause the dialog's text cursor to flicker.
+fn check_spinner_changed(app: &AppState, last_frame: &mut Option<char>) -> bool {
+    if app.any_popup_visible() {
+        return false;
+    }
+    let current = app.search_spinner_frame();
+    if current.is_some() && current != *last_frame {
+        *last_frame = current;
+        true
+    } else {
+        if current.is_none() {
+            *last_frame = None;
+        }
+        false
+    }
+}
+
+fn handle_interval_tick(app: &mut AppState) {
+    app.tasks.task_manager.cleanup_tasks();
+    app.cleanup_archive_cache();
+    reset_expired_search(app);
+    if let Some(w) = &mut app.watcher {
+        let _ = w.poll();
+    }
+    if let Some(w) = &mut app.remote_watcher {
+        let _ = w.poll();
+    }
 }
 
 #[cfg(test)]

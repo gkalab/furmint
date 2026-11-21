@@ -101,11 +101,18 @@ fn add_tab_with_padding(
         let left_edge = Span::styled("", Style::default().fg(bg).bg(bg_color));
         spans.push(left_edge);
     }
-    if icons && tab.is_archive() {
+    // While a file search is running, show a spinner in the icon slot
+    // instead of the normal archive/remote icon.
+    if tab.is_searching() {
+        let spinner = tab.spinner_frame();
+        spans.push(Span::styled(
+            format!("{spinner}"),
+            Style::default().fg(fg).bg(bg),
+        ));
+    } else if icons && tab.is_archive() {
         let archive_icon = Span::styled("", Style::default().fg(fg).bg(bg));
         spans.push(archive_icon);
-    }
-    if icons && !tab.provider.is_local() && !tab.is_archive() {
+    } else if icons && !tab.provider.is_local() {
         let remote_icon = Span::styled("󰌘", Style::default().fg(fg).bg(bg));
         spans.push(remote_icon);
     }

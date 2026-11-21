@@ -8,12 +8,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use crate::fs::provider::FileSystemProvider;
 use crate::fs::utils::FileEntry;
 use crate::ui::ui_utils::replace_home_with_tilde;
 
 use super::{SortSettings, Tab};
+
+/// Braille-dot spinner frames, cycled at ~100 ms intervals.
+const SPINNER_FRAMES: &[char] = &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
 /// State of a recursive search whose results are shown in this tab.
 #[derive(Clone)]
@@ -33,6 +37,20 @@ pub struct SearchView {
     pub finished: bool,
     /// Number of results received so far.
     pub result_count: usize,
+    /// When the search started, used to drive the spinner animation.
+    pub started_at: Instant,
+}
+
+impl SearchView {
+    /// Returns the current spinner character for the in-progress animation.
+    ///
+    /// The frame advances roughly every 100 ms so the indicator visibly
+    /// rotates at each redraw while results are still streaming.
+    #[must_use]
+    pub fn spinner_frame(&self) -> char {
+        let idx = (self.started_at.elapsed().as_millis() / 100) as usize % SPINNER_FRAMES.len();
+        SPINNER_FRAMES[idx]
+    }
 }
 
 impl Tab {
@@ -75,6 +93,7 @@ impl Tab {
                 cancel: Arc::new(AtomicBool::new(false)),
                 finished: false,
                 result_count: 0,
+                started_at: Instant::now(),
             }),
         }
     }
@@ -83,6 +102,21 @@ impl Tab {
     #[must_use]
     pub fn is_search(&self) -> bool {
         self.search_view.is_some()
+    }
+
+    /// Whether the background walk is still running (search tab exists and
+    /// has not yet reported completion).
+    #[must_use]
+    pub fn is_searching(&self) -> bool {
+        self.search_view.as_ref().is_some_and(|view| !view.finished)
+    }
+
+    /// Returns the active spinner character for an ongoing search, or the default initial frame.
+    #[must_use]
+    pub fn spinner_frame(&self) -> char {
+        self.search_view
+            .as_ref()
+            .map_or('⠋', SearchView::spinner_frame)
     }
 
     /// Appends one streaming batch of results.

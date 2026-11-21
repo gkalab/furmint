@@ -58,16 +58,7 @@ pub fn draw_panel_status(
             panel.search.matching_indices.len()
         )
     } else {
-        let items_info = if let Some((msg, instant)) = &panel.status_msg
-            && instant.elapsed() < std::time::Duration::from_secs(3)
-        {
-            msg.clone()
-        } else if panel.filter.is_active() {
-            // File count is already shown in the filter label; only show dirs here.
-            format!("{dir_count} dirs")
-        } else {
-            format!("{file_count} files, {dir_count} dirs")
-        };
+        let items_info = panel_items_info(panel, file_count, dir_count);
 
         if selected_count > 0 {
             format!("{items_info} | {selected_count} selected")
@@ -202,6 +193,21 @@ fn draw_file_filter_status(
     let line = ratatui::text::Line::from(spans);
     let paragraph = ratatui::widgets::Paragraph::new(line);
     f.render_widget(paragraph, status_area);
+}
+
+fn panel_items_info(panel: &Tab, file_count: usize, dir_count: usize) -> String {
+    if let Some((msg, instant)) = &panel.status_msg
+        && instant.elapsed() < std::time::Duration::from_secs(3)
+    {
+        msg.clone()
+    } else if panel.is_searching() {
+        format!("{} {file_count} files", panel.spinner_frame())
+    } else if panel.filter.is_active() {
+        // File count is already shown in the filter label; only show dirs here.
+        format!("{dir_count} dirs")
+    } else {
+        format!("{file_count} files, {dir_count} dirs")
+    }
 }
 
 fn build_status_line(

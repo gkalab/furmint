@@ -153,3 +153,21 @@ fn test_to_persistent_excludes_search_tabs_and_adjusts_index() {
     assert_eq!(persistent.tabs.len(), 1);
     assert_eq!(persistent.active_tab_index, 0);
 }
+
+#[test]
+fn test_search_tab_spinner_state() {
+    let mut tab = search_tab(PathBuf::from("/tmp/search-root"), "*.rs");
+    assert!(tab.is_search());
+    assert!(tab.is_searching());
+
+    let view = tab.search_view.as_ref().unwrap();
+    let frame = view.spinner_frame();
+    assert!(
+        ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'].contains(&frame),
+        "frame '{frame}' should be a braille spinner character"
+    );
+
+    tab.finish_search(None);
+    assert!(tab.is_search());
+    assert!(!tab.is_searching());
+}
