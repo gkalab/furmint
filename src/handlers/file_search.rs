@@ -148,16 +148,30 @@ pub async fn run_file_search(
             .search_native(&root, &matcher, show_hidden, &cancel, &mut emit)
             .await
     };
-    // `None` means the backend cannot run the host's `find` (no `find`,
-    // unsupported platform, archives): the walk below is the authoritative
-    // result. An `Err` mid-stream means `find` started but died partway
-    // through: its output is untrustworthy, so fall through to the walk too.
-    if matches!(native, Some(Ok(()))) {
-        tx.send(UiEvent::Fs(FsEvent::FileSearchFinished {
-            search_id,
-            error: None,
-        }));
-        return;
+    match native {
+        Some(Ok(())) => {
+            tx.send(UiEvent::Fs(FsEvent::FileSearchFinished {
+                search_id,
+                error: None,
+            }));
+            return;
+        }
+        Some(Err(error)) => {
+            // `find` started but died partway through: its output is
+            // untrustworthy, report the failure instead of the walk's.
+            tx.send(UiEvent::Fs(FsEvent::FileSearchFinished {
+                search_id,
+                error: Some(format!(
+                    "Failed to search '{}': {error}",
+                    root.to_string_lossy()
+                )),
+            }));
+            return;
+        }
+        // `None` means the backend cannot run the host's `find` (no `find`,
+        // unsupported platform, archives): the walk below is the authoritative
+        // result.
+        None => {}
     }
 
     let mut error = None;

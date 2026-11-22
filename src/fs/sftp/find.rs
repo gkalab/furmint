@@ -107,20 +107,17 @@ pub(super) async fn detect_gnu(session: &Arc<client::Handle<SshClientHandler>>) 
     }
 
     let mut output = Vec::new();
-    let mut exit_status = None;
     loop {
         match channel.wait().await {
             Some(ChannelMsg::Data { data }) => output.extend_from_slice(&data),
-            Some(ChannelMsg::ExitStatus {
-                exit_status: status,
-            }) => {
-                exit_status = Some(status);
-            }
             Some(ChannelMsg::Eof) | None => break,
             _ => {}
         }
     }
-    Some(exit_status == Some(0) && String::from_utf8_lossy(&output).contains("GNU findutils"))
+    // Many servers do not send an `exit-status` channel request before EOF,
+    // so only the output is authoritative here: GNU findutils announces
+    // itself, anything else falls back to `-print0`.
+    Some(String::from_utf8_lossy(&output).contains("GNU findutils"))
 }
 
 async fn make_entry(
