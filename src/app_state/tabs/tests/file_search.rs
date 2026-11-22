@@ -52,12 +52,20 @@ fn test_append_search_results_keeps_cursor_and_visible_indices_valid() {
         result("sub", "/tmp/search-root/sub", true),
     ]);
     assert_eq!(tab.search_view.as_ref().unwrap().result_count, 2);
+    // Directories first, so the unsorted append order is fixed up.
     assert_eq!(tab.visible_indices, vec![0, 1]);
+    assert_eq!(tab.entries[0].name, "sub");
+    assert_eq!(tab.entries[1].name, "a.txt");
 
-    tab.cursor = 1;
     tab.append_search_results(vec![result("b.txt", "/tmp/search-root/sub/b.txt", false)]);
-    assert_eq!(tab.cursor, 1, "appending only touches the tail");
-    assert_eq!(tab.visible_indices, vec![0, 1, 2]);
+    assert_eq!(
+        tab.visible_indices,
+        vec![0, 1, 2],
+        "resorting keeps the visible set in order"
+    );
+    assert_eq!(tab.entries[0].name, "sub");
+    assert_eq!(tab.entries[1].name, "a.txt");
+    assert_eq!(tab.entries[2].name, "b.txt");
     assert_eq!(tab.search_view.as_ref().unwrap().result_count, 3);
 }
 
@@ -170,4 +178,21 @@ fn test_search_tab_spinner_state() {
     tab.finish_search(None);
     assert!(tab.is_search());
     assert!(!tab.is_searching());
+}
+
+#[test]
+fn test_append_search_results_sorts_each_batch() {
+    let mut tab = search_tab(PathBuf::from("/tmp/search-root"), "*");
+    // A late batch can arrive with names out of order relative to earlier
+    // results; the tab must stay sorted.
+    tab.append_search_results(vec![
+        result("c.txt", "/tmp/search-root/c.txt", false),
+        result("z", "/tmp/search-root/z", true),
+    ]);
+    tab.append_search_results(vec![
+        result("a.txt", "/tmp/search-root/a.txt", false),
+        result("m", "/tmp/search-root/m", true),
+    ]);
+    let names: Vec<_> = tab.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["m", "z", "a.txt", "c.txt"]);
 }

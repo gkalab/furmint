@@ -121,9 +121,11 @@ impl Tab {
 
     /// Appends one streaming batch of results.
     ///
-    /// Batches are deliberately not sorted: rows must not jump around while the
-    /// walk is still feeding the tab. Appending only touches the tail, so the
-    /// cursor and scroll offset stay meaningful.
+    /// The tab stays sorted as results arrive, so the list always looks like a
+    /// normal directory view of whatever has been found so far. Each batch
+    /// triggers a full resort; the walk streams one directory at a time, so
+    /// this costs O(n) per batch for the default name sort, acceptable for
+    /// result lists of realistic size.
     pub fn append_search_results(&mut self, results: Vec<FileEntry>) {
         if !self.is_search() {
             return;
@@ -132,7 +134,7 @@ impl Tab {
             view.result_count += results.len();
         }
         self.entries.extend(results);
-        self.recompute_visible_indices();
+        self.sort_entries();
     }
 
     /// Marks the walk finished, reporting an error when it failed.
