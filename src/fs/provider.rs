@@ -12,6 +12,7 @@
 use crate::fs::utils::FileEntry;
 use anyhow::Result;
 use async_trait::async_trait;
+use globset::GlobMatcher;
 use secrecy::SecretString;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -550,6 +551,30 @@ pub trait FileSystemProvider: Send + Sync {
             .filter(|e| e.name != "..")
             .map(|e| path_buf_clone.join(e.name))
             .collect())
+    }
+
+    /// Stream a recursive search using the host's `find` command.
+    ///
+    /// This is the fast path for [`crate::handlers::file_search`]: one process
+    /// (or SSH command) enumerates the tree instead of one directory listing per
+    /// directory. Implementations return `None` when native search is
+    /// unavailable (archives, a host without `find`, or an unsupported
+    /// platform), in which case the caller walks the tree with
+    /// [`Self::list_dir`].
+    ///
+    /// Matching, hidden-file filtering and cancellation are the backend's
+    /// responsibility. `emit` receives result batches in traversal order.
+    /// Errors below `root` are ignored, as in the fallback walk; only a failure
+    /// of the search as a whole is returned as `Err`.
+    async fn search_native(
+        &self,
+        _root: &Path,
+        _matcher: &GlobMatcher,
+        _show_hidden: bool,
+        _cancel: &Arc<AtomicBool>,
+        _emit: &mut (dyn FnMut(Vec<FileEntry>) + Send),
+    ) -> Option<Result<()>> {
+        None
     }
 
     /// Get the size of a file in bytes.

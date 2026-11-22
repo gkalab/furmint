@@ -16,6 +16,7 @@ use termina::event::{KeyCode, Modifiers};
 
 use crate::app::AppState;
 use crate::fs::provider::FileSystemProvider;
+use crate::fs::utils::FileEntry;
 use crate::tasks::{EventBus, FsEvent, UiEvent};
 
 static NEXT_SEARCH_ID: AtomicUsize = AtomicUsize::new(1);
@@ -118,6 +119,10 @@ pub fn start_file_search(app: &mut AppState, term: String, matcher: GlobMatcher)
 
 /// Walks `root` depth-first, streaming one result batch per directory.
 ///
+/// When the backend can run the host's `find` command (local Unix, SFTP), that
+/// single traversal is used instead; the directory walk below is the fallback
+/// for archives, Windows local files, and hosts without `find`.
+///
 /// Errors below the root are ignored: an unreadable subdirectory simply yields
 /// no matches. A failure to list the root itself is reported through
 /// [`FsEvent::FileSearchFinished`].
@@ -132,6 +137,38 @@ pub async fn run_file_search(
     tx: EventBus,
     search_id: usize,
 ) {
+    let native = {
+        let mut emit = |batch: Vec<FileEntry>| {
+            tx.send(UiEvent::Fs(FsEvent::FileSearchResults {
+                search_id,
+                entries: batch,
+            }));
+        };
+        provider
+            .search_native(&root, &matcher, show_hidden, &cancel, &mut emit)
+            .await
+    };
+    match native {
+        Some(Ok(())) => {
+            tx.send(UiEvent::Fs(FsEvent::FileSearchFinished {
+                search_id,
+                error: None,
+            }));
+            return;
+        }
+        Some(Err(error)) => {
+            tx.send(UiEvent::Fs(FsEvent::FileSearchFinished {
+                search_id,
+                error: Some(format!(
+                    "Failed to search '{}': {error}",
+                    root.to_string_lossy()
+                )),
+            }));
+            return;
+        }
+        None => {}
+    }
+
     let mut error = None;
     // Iterative DFS. Children are pushed in reverse so the next directory
     // visited is the first one encountered, giving deterministic pre-order.

@@ -11,6 +11,8 @@ use async_trait::async_trait;
 use russh_sftp::protocol::{FileAttributes, OpenFlags};
 use secrecy::SecretString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 #[async_trait]
@@ -19,6 +21,17 @@ impl FileSystemProvider for SftpFs {
 
     async fn list_dir(&self, path: &Path) -> Result<Vec<FileEntry>> {
         transfer::build_dir_listing(&self.sftp, path).await
+    }
+
+    async fn search_native(
+        &self,
+        root: &Path,
+        matcher: &globset::GlobMatcher,
+        show_hidden: bool,
+        cancel: &Arc<AtomicBool>,
+        emit: &mut (dyn FnMut(Vec<FileEntry>) + Send),
+    ) -> Option<Result<()>> {
+        super::find::search(self, root, matcher, show_hidden, cancel, emit).await
     }
 
     async fn read_link(&self, path: &Path) -> Option<PathBuf> {

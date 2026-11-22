@@ -9,6 +9,7 @@
 
 mod auth;
 mod errors;
+mod find;
 mod provider;
 mod transfer;
 

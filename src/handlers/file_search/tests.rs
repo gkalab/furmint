@@ -165,6 +165,35 @@ async fn test_worker_sets_full_paths() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn test_native_find_streams_matching_entries() {
+    let temp = fixture();
+    let provider = LocalFs::new();
+    let matcher = crate::state::compile_glob("*.txt").unwrap();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut batches = Vec::new();
+    let result = provider
+        .search_native(temp.path(), &matcher, true, &cancel, &mut |batch| {
+            batches.push(batch);
+        })
+        .await;
+    let Some(result) = result else {
+        // No `find` on this host; the fallback walk is covered by the other
+        // tests.
+        return;
+    };
+    result.expect("native find succeeds");
+    let names: Vec<&str> = batches
+        .iter()
+        .flatten()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert!(names.contains(&"a.txt"), "{names:?}");
+    assert!(names.contains(&"c.txt"), "{names:?}");
+    assert!(!names.contains(&"b.rs"), "{names:?}");
+}
+
 #[tokio::test]
 async fn test_worker_skips_hidden_entries_when_asked() {
     let temp = fixture();

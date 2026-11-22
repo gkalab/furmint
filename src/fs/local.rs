@@ -13,6 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 
+#[cfg(unix)]
+mod find;
+
 /// Local filesystem provider.
 #[derive(Clone, Default)]
 pub struct LocalFs;
@@ -477,6 +480,18 @@ impl FileSystemProvider for LocalFs {
         tokio::task::spawn_blocking(move || fs_ops::list_dir(&path))
             .await
             .map_err(|e| anyhow::anyhow!("Task join error: {e}"))?
+    }
+
+    #[cfg(unix)]
+    async fn search_native(
+        &self,
+        root: &Path,
+        matcher: &globset::GlobMatcher,
+        show_hidden: bool,
+        cancel: &Arc<AtomicBool>,
+        emit: &mut (dyn FnMut(Vec<FileEntry>) + Send),
+    ) -> Option<Result<()>> {
+        find::search(root, matcher, show_hidden, cancel, emit).await
     }
 
     async fn read_link(&self, path: &Path) -> Option<PathBuf> {
