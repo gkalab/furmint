@@ -7,14 +7,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::Result;
 use globset::GlobMatcher;
-use russh::ChannelMsg;
+use russh::{ChannelMsg, client};
 
-use super::SftpFs;
-use crate::fs::find::{BATCH_SIZE, build_find_command, entry_from_meta, parse_gnu_meta};
+use super::{SftpFs, SshClientHandler};
+use crate::fs::find::{
+    BATCH_SIZE, build_find_command, entry_from_meta, epoch_to_system_time, match_name,
+    parse_gnu_meta,
+};
 use crate::fs::utils::{FileEntry, format_sftp_permissions, normalize_sftp_path};
 
 /// Run `find` on the remote host, streaming matching entries.
@@ -36,7 +38,7 @@ pub(super) async fn search(
     }
 
     let root = normalize_sftp_path(root);
-    let gnu = detect_gnu(fs).await?;
+    let gnu = fs.gnu_find().await?;
     let command = build_find_command(&root, show_hidden, gnu);
 
     let mut channel = fs.session.channel_open_session().await.ok()?;
@@ -98,19 +100,27 @@ pub(super) async fn search(
 /// Whether the remote `find` is GNU findutils (and therefore supports
 /// `-printf`). BSD and `BusyBox` find fall back to `-print0` plus an SFTP stat per
 /// match.
-async fn detect_gnu(fs: &SftpFs) -> Option<bool> {
-    let mut channel = fs.session.channel_open_session().await.ok()?;
-    channel.exec(true, "find --version").await.ok()?;
+pub(super) async fn detect_gnu(session: &Arc<client::Handle<SshClientHandler>>) -> Option<bool> {
+    let mut channel = session.channel_open_session().await.ok()?;
+    if channel.exec(true, "find --version").await.is_err() {
+        return None;
+    }
 
     let mut output = Vec::new();
+    let mut exit_status = None;
     loop {
         match channel.wait().await {
             Some(ChannelMsg::Data { data }) => output.extend_from_slice(&data),
+            Some(ChannelMsg::ExitStatus {
+                exit_status: status,
+            }) => {
+                exit_status = Some(status);
+            }
             Some(ChannelMsg::Eof) | None => break,
             _ => {}
         }
     }
-    Some(String::from_utf8_lossy(&output).contains("GNU findutils"))
+    Some(exit_status == Some(0) && String::from_utf8_lossy(&output).contains("GNU findutils"))
 }
 
 async fn make_entry(
@@ -120,39 +130,25 @@ async fn make_entry(
     root: &str,
     matcher: &GlobMatcher,
 ) -> Option<FileEntry> {
+    let path = PathBuf::from(
+        String::from_utf8_lossy(if gnu { &fields[4] } else { &fields[0] }).into_owned(),
+    );
+    match_name(&path, Path::new(root), matcher)?;
     if gnu {
         let meta = parse_gnu_meta(&fields[0], &fields[1], &fields[2], &fields[3])?;
-        let path = String::from_utf8_lossy(&fields[4]).into_owned();
-        if path == root {
-            return None;
-        }
-        let path_buf = PathBuf::from(&path);
-        let name = path_buf.file_name()?.to_string_lossy();
-        if !matcher.is_match(name.as_ref()) {
-            return None;
-        }
         let is_dir = if meta.kind == b'd' {
             true
         } else if meta.kind == b'l' {
             fs.sftp
-                .metadata(normalize_sftp_path(&path_buf))
+                .metadata(normalize_sftp_path(&path))
                 .await
                 .is_ok_and(|target| target.is_dir())
         } else {
             false
         };
-        entry_from_meta(path_buf, &meta, is_dir)
+        entry_from_meta(path, &meta, is_dir)
     } else {
-        let path = String::from_utf8_lossy(&fields[0]).into_owned();
-        if path == root {
-            return None;
-        }
-        let path_buf = PathBuf::from(&path);
-        let name = path_buf.file_name()?.to_string_lossy();
-        if !matcher.is_match(name.as_ref()) {
-            return None;
-        }
-        entry_from_remote_path(fs, &path_buf).await
+        entry_from_remote_path(fs, &path).await
     }
 }
 
@@ -171,9 +167,11 @@ async fn entry_from_remote_path(fs: &SftpFs, path: &Path) -> Option<FileEntry> {
         meta.is_dir()
     };
     let size = if is_dir { None } else { meta.size };
+    // SFTP `mtime` is `u32` seconds since the epoch; no negative values are
+    // possible, and `epoch_to_system_time` guards the upper end.
     let modified = meta
         .mtime
-        .map(|seconds| UNIX_EPOCH + Duration::from_secs(u64::from(seconds)));
+        .and_then(|seconds| epoch_to_system_time(i64::from(seconds)));
     let attributes = format_sftp_permissions(meta.permissions.unwrap_or(0));
     let name = path.file_name()?.to_string_lossy().into_owned();
     Some(FileEntry {

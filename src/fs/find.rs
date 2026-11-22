@@ -5,7 +5,7 @@
 //! directory. This module owns the command line and output formats so both
 //! backends agree on matching, hidden-file pruning and metadata.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::fs::utils::{FileEntry, mode_to_attributes};
@@ -22,27 +22,9 @@ pub(crate) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-/// Build the remote `find` command line.
-///
-/// The root is shell-quoted and hidden entries are pruned when `show_hidden`
-/// is false, so a hidden directory is never descended into.
-pub(crate) fn build_find_command(root: &str, show_hidden: bool, gnu: bool) -> String {
-    let mut command = format!("find {} -mindepth 1", shell_quote(root));
-    if !show_hidden {
-        command.push_str(" -name '.*' -prune -o");
-    }
-    command.push(' ');
-    if gnu {
-        command.push_str("-printf ");
-        command.push_str(&shell_quote(GNU_PRINTF_FORMAT));
-    } else {
-        command.push_str("-print0");
-    }
-    command
-}
-
-/// Arguments (after the root) for a local `find` invocation.
-#[cfg_attr(not(unix), allow(dead_code))] // the local native backend is Unix-only
+/// The `find` command line after the `find` binary itself: the root and the
+/// shared predicates. Hidden entries are pruned when `show_hidden` is false,
+/// so a hidden directory is never descended into.
 pub(crate) fn find_args(show_hidden: bool, gnu: bool) -> Vec<&'static str> {
     let mut args = vec!["-mindepth", "1"];
     if !show_hidden {
@@ -54,6 +36,16 @@ pub(crate) fn find_args(show_hidden: bool, gnu: bool) -> Vec<&'static str> {
         args.push("-print0");
     }
     args
+}
+
+/// Build the remote `find` command line by shell-quoting each argument.
+pub(crate) fn build_find_command(root: &str, show_hidden: bool, gnu: bool) -> String {
+    let mut command = format!("find {}", shell_quote(root));
+    for arg in find_args(show_hidden, gnu) {
+        command.push(' ');
+        command.push_str(&shell_quote(arg));
+    }
+    command
 }
 
 /// Metadata parsed from one GNU find `-printf` record.
@@ -93,18 +85,40 @@ fn parse_decimal(bytes: &[u8]) -> Option<u64> {
     std::str::from_utf8(bytes).ok()?.parse().ok()
 }
 
-/// Parse a GNU find `%T@` timestamp: seconds since the epoch, optionally with a
-/// fractional part. The fraction is dropped; results show whole seconds.
-fn parse_seconds(bytes: &[u8]) -> Option<SystemTime> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let whole = text.split('.').next()?;
-    let seconds: i64 = whole.parse().ok()?;
+/// Convert signed seconds since the epoch to a `SystemTime`, dropping out-of-
+/// range values instead of wrapping.
+pub(crate) fn epoch_to_system_time(seconds: i64) -> Option<SystemTime> {
     let magnitude = Duration::from_secs(seconds.unsigned_abs());
     if seconds >= 0 {
         UNIX_EPOCH.checked_add(magnitude)
     } else {
         UNIX_EPOCH.checked_sub(magnitude)
     }
+}
+
+/// Parse a GNU find `%T@` timestamp: seconds since the epoch, optionally with a
+/// fractional part. The fraction is dropped; results show whole seconds.
+fn parse_seconds(bytes: &[u8]) -> Option<SystemTime> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let whole = text.split('.').next()?;
+    epoch_to_system_time(whole.parse().ok()?)
+}
+
+/// Check whether `path` matches the glob, skipping the root itself and any
+/// path without a file name. Returns the name on a match.
+pub(crate) fn match_name(
+    path: &Path,
+    root: &Path,
+    matcher: &globset::GlobMatcher,
+) -> Option<String> {
+    if path == root {
+        return None;
+    }
+    let name = path.file_name()?.to_string_lossy();
+    if !matcher.is_match(name.as_ref()) {
+        return None;
+    }
+    Some(name.into_owned())
 }
 
 /// Build an entry from a GNU find record. `is_dir` may differ from

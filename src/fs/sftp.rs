@@ -18,6 +18,7 @@ use russh::client;
 use russh_sftp::client::SftpSession;
 use secrecy::SecretString;
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 pub(crate) use self::auth::SshClientHandler;
@@ -38,6 +39,8 @@ pub struct SftpFs {
     port: u16,
     password: Option<SecretString>,
     display_prefix: String,
+    /// Whether the remote `find` is GNU findutils, probed once per connection.
+    gnu: OnceLock<bool>,
 }
 
 impl SftpFs {
@@ -46,6 +49,21 @@ impl SftpFs {
     /// keeps answering keepalives while `du` walks a stalled mount, so without
     /// an explicit bound a size calculation could hang forever.
     const DU_TIMEOUT: Duration = Duration::from_secs(120);
+
+    /// Whether the remote `find` is GNU findutils. Probed once per connection;
+    /// `None` when the probe itself failed, so the caller stays on the
+    /// non-`-printf` path.
+    pub(crate) async fn gnu_find(&self) -> Option<bool> {
+        if let Some(gnu) = self.gnu.get() {
+            return Some(*gnu);
+        }
+        let probed = find::detect_gnu(&self.session).await;
+        // Best effort: a racing search may have cached it first.
+        if let Some(value) = probed {
+            let _ = self.gnu.set(value);
+        }
+        probed
+    }
 
     /// Open the SFTP subsystem over a freshly-authenticated session handle.
     async fn from_handle(
@@ -78,6 +96,7 @@ impl SftpFs {
             port,
             password,
             display_prefix,
+            gnu: OnceLock::new(),
         })
     }
 }

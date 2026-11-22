@@ -4,7 +4,7 @@ use super::*;
 fn test_build_find_command_quotes_root_and_prunes_hidden() {
     assert_eq!(
         build_find_command("/tmp/a b'c", false, false),
-        "find '/tmp/a b'\\''c' -mindepth 1 -name '.*' -prune -o -print0"
+        "find '/tmp/a b'\\''c' '-mindepth' '1' '-name' '.*' '-prune' '-o' '-print0'"
     );
 }
 
@@ -12,7 +12,7 @@ fn test_build_find_command_quotes_root_and_prunes_hidden() {
 fn test_build_find_command_gnu_printf() {
     assert_eq!(
         build_find_command("/tmp", true, true),
-        "find '/tmp' -mindepth 1 -printf '%y\\0%s\\0%T@\\0%m\\0%p\\0'"
+        "find '/tmp' '-mindepth' '1' '-printf' '%y\\0%s\\0%T@\\0%m\\0%p\\0'"
     );
 }
 
@@ -76,4 +76,37 @@ fn test_entry_from_meta_marks_symlink() {
     assert!(!entry.is_dir);
     assert_eq!(entry.size, Some(3));
     assert_eq!(entry.attributes, "lrwxrwxrwx");
+}
+
+#[test]
+fn test_match_name_skips_root() {
+    let root = Path::new("/tmp");
+    let matcher = globset::Glob::new("*").unwrap().compile_matcher();
+    assert_eq!(
+        match_name(root, root, &matcher),
+        None,
+        "the root itself never matches"
+    );
+}
+
+#[test]
+fn test_match_name_matches_and_filters() {
+    let root = Path::new("/tmp");
+    let matcher = globset::Glob::new("*.txt").unwrap().compile_matcher();
+    assert_eq!(
+        match_name(Path::new("/tmp/a.txt"), root, &matcher),
+        Some("a.txt".to_string())
+    );
+    assert_eq!(
+        match_name(Path::new("/tmp/b.rs"), root, &matcher),
+        None,
+        "non-matching names are filtered out"
+    );
+}
+
+#[test]
+fn test_match_name_rejects_path_without_file_name() {
+    let root = Path::new("/");
+    let matcher = globset::Glob::new("*").unwrap().compile_matcher();
+    assert_eq!(match_name(Path::new("/"), root, &matcher), None);
 }

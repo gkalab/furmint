@@ -13,9 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use globset::GlobMatcher;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
+use tokio::process::Command as ProcessCommand;
 
-use crate::fs::find::{BATCH_SIZE, entry_from_meta, find_args, parse_gnu_meta};
+use crate::fs::find::{BATCH_SIZE, entry_from_meta, find_args, match_name, parse_gnu_meta};
 use crate::fs::utils::{FileEntry, get_attributes};
 
 /// Run the host's `find` over `root`, streaming matching entries.
@@ -35,8 +35,8 @@ pub(super) async fn search(
         return Some(Ok(()));
     }
 
-    let gnu = gnu_find().await;
-    let mut command = Command::new("find");
+    let gnu = gnu_find();
+    let mut command = ProcessCommand::new("find");
     command.arg(root);
     command.args(find_args(show_hidden, gnu));
     command.stdout(Stdio::piped());
@@ -96,18 +96,19 @@ pub(super) async fn search(
 
 /// Whether the host's `find` is GNU findutils (and therefore supports
 /// `-printf`). BSD and `BusyBox` find fall back to `-print0` plus a stat per
-/// match.
-async fn gnu_find() -> bool {
-    Command::new("find")
-        .arg("--version")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .await
-        .is_ok_and(|output| {
-            output.status.success()
-                && String::from_utf8_lossy(&output.stdout).contains("GNU findutils")
-        })
+/// match. The result is a property of the host, so it is probed once per
+/// process; the first search pays for the spawn, the rest read a boolean.
+fn gnu_find() -> bool {
+    static GNU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *GNU.get_or_init(|| {
+        std::process::Command::new("find")
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains("GNU findutils")
+            })
+    })
 }
 
 fn make_entry(
@@ -116,16 +117,10 @@ fn make_entry(
     root: &Path,
     matcher: &GlobMatcher,
 ) -> Option<FileEntry> {
+    let path = PathBuf::from(OsStr::from_bytes(if gnu { &fields[4] } else { &fields[0] }));
+    match_name(&path, root, matcher)?;
     if gnu {
         let meta = parse_gnu_meta(&fields[0], &fields[1], &fields[2], &fields[3])?;
-        let path = PathBuf::from(OsStr::from_bytes(&fields[4]));
-        if path == root {
-            return None;
-        }
-        let name = path.file_name()?.to_string_lossy();
-        if !matcher.is_match(name.as_ref()) {
-            return None;
-        }
         let is_dir = if meta.kind == b'd' {
             true
         } else if meta.kind == b'l' {
@@ -135,14 +130,6 @@ fn make_entry(
         };
         entry_from_meta(path, &meta, is_dir)
     } else {
-        let path = PathBuf::from(OsStr::from_bytes(&fields[0]));
-        if path == root {
-            return None;
-        }
-        let name = path.file_name()?.to_string_lossy();
-        if !matcher.is_match(name.as_ref()) {
-            return None;
-        }
         entry_from_path(&path)
     }
 }
