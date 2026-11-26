@@ -149,11 +149,11 @@ pub async fn handle_main_panel_event(
         return false;
     }
 
-    // Select All
+    // Toggle selection of all visible entries
     if let Some(keys) = &keyboard.select_all
         && keys.contains(&shortcut)
     {
-        app.active_tab_mut().select_all();
+        app.active_tab_mut().toggle_all_visible();
         return false;
     }
 

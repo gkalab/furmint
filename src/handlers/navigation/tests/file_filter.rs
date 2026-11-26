@@ -203,14 +203,14 @@ async fn test_cursor_adjusts_to_nearest_above() {
 }
 
 // ---------------------------------------------------------------------------
-// Select all with filter
+// Toggle all with filter
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn test_select_all_with_filter_selects_only_visible() {
+async fn test_toggle_all_with_filter_selects_only_visible() {
     let mut app = test_app(mixed_entries());
     app.active_tab_mut().set_file_filter(Some("*.rs")).unwrap();
-    app.active_tab_mut().select_all();
+    app.active_tab_mut().toggle_all_visible();
 
     let tab = app.active_tab();
     // ".." is never selected
@@ -227,10 +227,10 @@ async fn test_select_all_with_filter_selects_only_visible() {
 }
 
 #[tokio::test]
-async fn test_select_all_without_filter_selects_everything() {
+async fn test_toggle_all_without_filter_selects_everything() {
     let mut app = test_app(mixed_entries());
     // No filter set
-    app.active_tab_mut().select_all();
+    app.active_tab_mut().toggle_all_visible();
 
     let tab = app.active_tab();
     assert!(!tab.entries[0].selected); // ".." never selected
@@ -240,6 +240,58 @@ async fn test_select_all_without_filter_selects_everything() {
     assert!(tab.entries[4].selected);
     assert!(tab.entries[5].selected);
     assert!(tab.entries[6].selected);
+}
+
+#[tokio::test]
+async fn test_toggle_all_from_full_selection_clears() {
+    let mut app = test_app(mixed_entries());
+    app.active_tab_mut().toggle_all_visible();
+    app.active_tab_mut().toggle_all_visible();
+
+    let tab = app.active_tab();
+    assert!(tab.entries.iter().all(|e| !e.selected));
+}
+
+#[tokio::test]
+async fn test_toggle_all_with_partial_selection_inverts() {
+    let mut app = test_app(mixed_entries());
+    // Select "docs" and "main.rs", leaving the rest unselected.
+    app.active_tab_mut().entries[1].selected = true;
+    app.active_tab_mut().entries[5].selected = true;
+
+    app.active_tab_mut().toggle_all_visible();
+
+    let tab = app.active_tab();
+    assert!(!tab.entries[0].selected); // ".." never selected
+    assert!(!tab.entries[1].selected); // docs was selected
+    assert!(tab.entries[2].selected); // src
+    assert!(tab.entries[3].selected); // Cargo.toml
+    assert!(tab.entries[4].selected); // README.md
+    assert!(!tab.entries[5].selected); // main.rs was selected
+    assert!(tab.entries[6].selected); // lib.rs
+}
+
+#[tokio::test]
+async fn test_toggle_all_with_filter_only_inverts_visible() {
+    let mut app = test_app(mixed_entries());
+    app.active_tab_mut().set_file_filter(Some("*.rs")).unwrap();
+    // Select a visible file and a filtered-out file.
+    app.active_tab_mut().entries[5].selected = true; // main.rs
+    app.active_tab_mut().entries[3].selected = true; // Cargo.toml (hidden)
+
+    app.active_tab_mut().toggle_all_visible();
+
+    let tab = app.active_tab();
+    assert!(!tab.entries[0].selected); // ".."
+    assert!(tab.entries[1].selected); // docs
+    assert!(tab.entries[2].selected); // src
+    assert!(
+        tab.entries[3].selected,
+        "filtered-out selection is untouched"
+    );
+    assert!(!tab.entries[4].selected); // README.md was not selected
+    assert!(!tab.entries[5].selected); // main.rs was selected
+    assert!(tab.entries[6].selected); // lib.rs
 }
 
 // ---------------------------------------------------------------------------

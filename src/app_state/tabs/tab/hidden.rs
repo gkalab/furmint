@@ -38,23 +38,6 @@ impl Tab {
         self.visible_indices.len()
     }
 
-    /// Select all visible entries (files and directories) that pass the filter.
-    /// ".." is never selected.
-    pub fn select_all_visible(&mut self) {
-        // `visible_indices` is ascending, so a merge walk over the entries keeps
-        // this O(entries) instead of a membership test per entry.
-        let mut visible = self.visible_indices.iter().copied().peekable();
-        for (i, entry) in self.entries.iter_mut().enumerate() {
-            while visible.peek().is_some_and(|&v| v < i) {
-                visible.next();
-            }
-            if visible.peek() != Some(&i) || entry.name == ".." {
-                continue;
-            }
-            entry.selected = true;
-        }
-    }
-
     /// Get the count of visible files (excludes directories and "..")
     #[must_use]
     pub fn visible_file_count(&self) -> usize {
@@ -73,12 +56,26 @@ impl Tab {
         }
     }
 
-    /// Select all currently visible files and directories.
+    /// Invert the selection state of every visible file and directory.
     ///
+    /// With nothing selected this selects everything visible, with everything
+    /// selected it clears the selection, and with a partial selection the
+    /// selected entries are deselected while the unselected ones are selected.
     /// ".." is never selected. The result is independent of whether hidden
     /// files are shown, since the visible set already reflects the current
     /// hidden-file setting and file filter.
-    pub fn select_all(&mut self) {
-        self.select_all_visible();
+    pub fn toggle_all_visible(&mut self) {
+        // `visible_indices` is ascending, so a merge walk over the entries keeps
+        // this O(entries) instead of a membership test per entry.
+        let mut visible = self.visible_indices.iter().copied().peekable();
+        for (i, entry) in self.entries.iter_mut().enumerate() {
+            while visible.peek().is_some_and(|&v| v < i) {
+                visible.next();
+            }
+            if visible.peek() != Some(&i) || entry.name == ".." {
+                continue;
+            }
+            entry.selected = !entry.selected;
+        }
     }
 }
