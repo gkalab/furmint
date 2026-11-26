@@ -256,6 +256,7 @@ fn handle_dir_size_calculated(app: &mut crate::app::AppState, path: &std::path::
     for panel in [&mut app.panels.left, &mut app.panels.right] {
         for tab in &mut panel.tabs {
             tab.set_dir_size(path.to_path_buf(), size);
+            tab.deselect_calculated_dir(path);
         }
     }
 }

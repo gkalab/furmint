@@ -453,4 +453,16 @@ impl Tab {
     pub fn set_dir_size(&mut self, path: PathBuf, size: u64) {
         self.dir_sizes.insert(path, size);
     }
+
+    /// Clear the selection on the directory at `path` once its size is known.
+    pub fn deselect_calculated_dir(&mut self, path: &Path) {
+        let current_dir = &self.current_dir;
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.is_dir && e.selected && e.resolved_path(current_dir) == path)
+        {
+            entry.selected = false;
+        }
+    }
 }

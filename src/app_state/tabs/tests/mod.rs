@@ -5,6 +5,7 @@ mod tabs;
 
 mod app_integration;
 mod cursor;
+mod dir_size;
 mod file_ops;
 mod filtering;
 mod visibility;
