@@ -70,6 +70,30 @@ fn test_append_search_results_keeps_cursor_and_visible_indices_valid() {
 }
 
 #[test]
+fn test_append_search_results_keeps_cursor_on_same_entry() {
+    let mut tab = search_tab(PathBuf::from("/tmp/search-root"), "*");
+    tab.append_search_results(vec![
+        result("z.txt", "/tmp/search-root/z.txt", false),
+        result("m.txt", "/tmp/search-root/m.txt", false),
+    ]);
+    // Park the cursor on "z.txt" (row 1).
+    tab.cursor = 1;
+    // A late batch sorts "a.txt" ahead of the cursor entry, which would move
+    // row 1 to a different entry without the re-landing.
+    tab.append_search_results(vec![result("a.txt", "/tmp/search-root/a.txt", false)]);
+
+    let cursor_name = tab
+        .cursor_entry_index()
+        .map(|i| tab.entries[i].name.as_str());
+    assert_eq!(
+        cursor_name,
+        Some("z.txt"),
+        "the cursor must stay on its entry after the resort"
+    );
+    assert_eq!(tab.cursor, 2, "z.txt drops to row 2 behind a.txt and m.txt");
+}
+
+#[test]
 fn test_finish_search_sets_status_and_finished() {
     let mut tab = search_tab(PathBuf::from("/tmp/search-root"), "*");
     tab.append_search_results(vec![result("a", "/tmp/search-root/a", false)]);

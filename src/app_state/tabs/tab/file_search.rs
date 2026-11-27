@@ -121,11 +121,7 @@ impl Tab {
 
     /// Appends one streaming batch of results.
     ///
-    /// The tab stays sorted as results arrive, so the list always looks like a
-    /// normal directory view of whatever has been found so far. Each batch
-    /// triggers a full resort; the walk streams one directory at a time, so
-    /// this costs O(n) per batch for the default name sort, acceptable for
-    /// result lists of realistic size.
+    /// The tab stays sorted as results arrive.
     pub fn append_search_results(&mut self, results: Vec<FileEntry>) {
         if !self.is_search() {
             return;
@@ -133,8 +129,20 @@ impl Tab {
         if let Some(view) = &mut self.search_view {
             view.result_count += results.len();
         }
+        let cursor_path = self
+            .cursor_entry_index()
+            .and_then(|i| self.entries[i].full_path.clone());
         self.entries.extend(results);
         self.sort_entries();
+        if let Some(path) = cursor_path
+            && let Some(row) = self
+                .entries
+                .iter()
+                .position(|entry| entry.full_path.as_ref() == Some(&path))
+                .and_then(|idx| self.entry_index_to_visible_row(idx))
+        {
+            self.cursor = row;
+        }
     }
 
     /// Marks the walk finished, reporting an error when it failed.
