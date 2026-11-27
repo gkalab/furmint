@@ -150,7 +150,7 @@ pub async fn handle_main_panel_event(
     }
 
     // Toggle selection of all visible entries
-    if let Some(keys) = &keyboard.select_all
+    if let Some(keys) = &keyboard.toggle_all
         && keys.contains(&shortcut)
     {
         app.active_tab_mut().toggle_all_visible();

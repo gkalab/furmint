@@ -153,7 +153,7 @@ fn build_help_categories(
             vec![
                 ("New File", &keyboard.new_file),
                 ("New Dir", &keyboard.new_dir),
-                ("Toggle Selection", &keyboard.select_all),
+                ("Toggle Selection", &keyboard.toggle_all),
                 ("Edit", &keyboard.edit_file),
                 ("Copy", &keyboard.copy_to),
                 ("Move", &keyboard.move_to),
