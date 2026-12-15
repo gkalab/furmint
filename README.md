@@ -5,19 +5,11 @@ Furmint (fm), a terminal file manager with dual-panel interface, tabs, and SSH/S
 ## AI Disclosure
 This project started out as a vibe coding experiment and AI is heavily used for development.
 
-## State of the project
-Although I use it everyday, be aware that this is beta software - don't trust it with any of your data.
-
 ## Why
 Why yet another file manager? 
 I’ve always wanted a cross-platform TUI file manager (Windows/Linux) with a dual-panel interface like Midnight Commander, 
 but with tabs and a different, more modern look.
 [fman](https://fman.io/) was an inspiration for the GoTo on steroids (Ctrl+P) feature, [Yazi](https://github.com/sxyazi/yazi) for the image preview.
-
-## Alternatives
-If you're looking for a stable, open-source, cross-platform, dual-panel file manager, there is
-- TUI: [Midnight Commander](https://github.com/MidnightCommander/mc)
-- GUI: [Double Commander](https://github.com/doublecmd/doublecmd)
 
 ## Key Features
 - Single file executable
@@ -27,9 +19,7 @@ If you're looking for a stable, open-source, cross-platform, dual-panel file man
 
 ## Installation
 
-Download a prebuilt binary from the [latest release](https://github.com/gkalab/furmint/releases/latest) and place it in your $PATH.
-
-You can also clone this repository and install with cargo:
+Clone this repository and install with cargo:
 
 ```bash
 cargo install --path .
@@ -106,3 +96,8 @@ toggle_hidden = ["Alt-."]
 - **Mariana** (dark): `mariana`
 - **Solarized** (light): `solarized light`
 - **Breakers** (light): `breakers`
+
+## Alternatives
+If you're looking for a stable, open-source, cross-platform, dual-panel file manager, there is
+- TUI: [Midnight Commander](https://github.com/MidnightCommander/mc)
+- GUI: [Double Commander](https://github.com/doublecmd/doublecmd)
