@@ -10,11 +10,15 @@
 //! coalesces the idempotent progress fields keep-latest, so a producer that
 //! outruns the UI cannot grow the queue without bound.
 //!
-//! Destructive filesystem work is serialized: [`TaskManager::spawn_queued_task`]
-//! admits copy, move, delete and extract one at a time in FIFO order, while
-//! read-only work keeps using [`TaskManager::spawn_task`] and runs immediately.
+//! Destructive filesystem work is queued by what it touches:
+//! [`TaskManager::spawn_queued_task_with_scope`] admits copy, move, delete and
+//! extract immediately unless their directory scopes overlap another running
+//! operation. Unrelated operations run in parallel, while overlapping ones wait
+//! in FIFO order. Read-only work keeps using [`TaskManager::spawn_task`] and
+//! runs immediately.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::mpsc;
@@ -36,7 +40,202 @@ type StartTask = Box<dyn FnOnce() -> JoinHandle<()> + Send>;
 /// A destructive task that has not been admitted yet.
 struct QueuedTask {
     id: usize,
+    scope: OperationScope,
     start: StartTask,
+}
+
+/// A shared resource that file operations must not use at the same time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OperationResource {
+    /// The platform trash, shared by trashing files and emptying the trash.
+    Trash,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ScopedPath {
+    context: crate::fs::provider::ContextKey,
+    path: PathBuf,
+}
+
+/// Describes the filesystem directories a queued operation touches.
+///
+/// Two operations conflict — and are therefore queued behind each other — only
+/// when they touch the same filesystem context and either overlap in a directory
+/// tree, modify the same directory entries, or share a resource such as the
+/// trash. Operations on disjoint directories run in parallel, even on the same
+/// drive or mount point.
+#[derive(Clone, Debug, Default)]
+pub struct OperationScope {
+    /// Conflicts with every other operation when set, for unscoped work.
+    exclusive: bool,
+    /// Paths whose full subtree (the path itself and everything below it) is
+    /// read or modified.
+    trees: Vec<ScopedPath>,
+    /// Parent directories whose entries are read or modified.
+    dirs: Vec<ScopedPath>,
+    /// Filesystem contexts that are a single mutable container (archives), so
+    /// any two operations touching the same archive conflict regardless of path.
+    whole_contexts: Vec<crate::fs::provider::ContextKey>,
+    resources: Vec<OperationResource>,
+}
+
+impl OperationScope {
+    /// Creates a scope that conflicts with every other operation.
+    #[must_use]
+    #[allow(dead_code)]
+    pub fn exclusive() -> Self {
+        Self {
+            exclusive: true,
+            ..Self::default()
+        }
+    }
+
+    /// Creates an empty scope that conflicts with nothing.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a shared resource that cannot be used by another operation at the
+    /// same time.
+    #[must_use]
+    pub fn with_resource(mut self, resource: OperationResource) -> Self {
+        if !self.resources.contains(&resource) {
+            self.resources.push(resource);
+        }
+        self
+    }
+
+    /// Adds a path touched by the operation.
+    ///
+    /// Both the path's subtree and its parent directory are recorded: another
+    /// operation inside the subtree, operating on the path itself, or
+    /// modifying a sibling entry in the same parent directory conflicts.
+    #[must_use]
+    pub fn touch_path(mut self, context: &crate::fs::provider::ContextKey, path: &Path) -> Self {
+        if matches!(context, crate::fs::provider::ContextKey::Archive(_)) {
+            if !self.whole_contexts.contains(context) {
+                self.whole_contexts.push(context.clone());
+            }
+            if let crate::fs::provider::ContextKey::Archive(archive_path) = context {
+                self.push_path(&crate::fs::provider::ContextKey::Local, archive_path);
+            }
+        }
+        if path.as_os_str().is_empty() {
+            if !self.whole_contexts.contains(context) {
+                self.whole_contexts.push(context.clone());
+            }
+            return self;
+        }
+        self.push_path(context, path);
+        self
+    }
+
+    fn push_path(&mut self, context: &crate::fs::provider::ContextKey, path: &Path) {
+        let normalized = normalize_scope_path(path, context);
+        self.trees.push(ScopedPath {
+            context: context.clone(),
+            path: normalized.clone(),
+        });
+        if let Some(parent) = normalized.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            self.dirs.push(ScopedPath {
+                context: context.clone(),
+                path: parent.to_path_buf(),
+            });
+        }
+    }
+
+    fn uses_context(&self, context: &crate::fs::provider::ContextKey) -> bool {
+        self.whole_contexts.contains(context)
+            || self.trees.iter().any(|entry| &entry.context == context)
+            || self.dirs.iter().any(|entry| &entry.context == context)
+    }
+
+    /// Returns true when the two operations could interfere and must not run
+    /// concurrently.
+    #[must_use]
+    pub fn conflicts_with(&self, other: &Self) -> bool {
+        if self.exclusive || other.exclusive {
+            return true;
+        }
+        if self
+            .resources
+            .iter()
+            .any(|resource| other.resources.contains(resource))
+        {
+            return true;
+        }
+        if self
+            .whole_contexts
+            .iter()
+            .any(|context| other.uses_context(context))
+            || other
+                .whole_contexts
+                .iter()
+                .any(|context| self.uses_context(context))
+        {
+            return true;
+        }
+        if self.trees.iter().any(|a| {
+            other
+                .trees
+                .iter()
+                .any(|b| a.context == b.context && paths_overlap(&a.path, &b.path))
+        }) {
+            return true;
+        }
+        if self.dirs.iter().any(|a| {
+            other
+                .dirs
+                .iter()
+                .any(|b| a.context == b.context && a.path == b.path)
+        }) {
+            return true;
+        }
+        // A recursive tree operation also touches every directory below it.
+        self.trees.iter().any(|tree| {
+            other
+                .dirs
+                .iter()
+                .any(|dir| tree.context == dir.context && dir.path.starts_with(&tree.path))
+        }) || other.trees.iter().any(|tree| {
+            self.dirs
+                .iter()
+                .any(|dir| tree.context == dir.context && dir.path.starts_with(&tree.path))
+        })
+    }
+}
+
+fn paths_overlap(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+fn normalize_scope_path(path: &Path, context: &crate::fs::provider::ContextKey) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match normalized.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    normalized.pop();
+                }
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                _ => normalized.push(component.as_os_str()),
+            },
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+
+    #[cfg(windows)]
+    if matches!(context, crate::fs::provider::ContextKey::Local) {
+        return PathBuf::from(normalized.to_string_lossy().to_lowercase());
+    }
+    #[cfg(not(windows))]
+    let _ = context;
+
+    normalized
 }
 
 pub struct Task {
@@ -374,11 +573,13 @@ pub struct TaskManager {
     selected_index: usize,
     /// Decision senders for copy/move tasks, keyed by task ID.
     pub task_decision_txs: HashMap<usize, mpsc::Sender<TaskDecision>>,
-    /// Destructive tasks (copy, move, delete, extract) waiting in FIFO order.
-    /// Read-only work never enters this queue.
+    /// Destructive tasks (copy, move, delete, extract) waiting in FIFO order
+    /// for a conflicting running operation to finish. Read-only work never
+    /// enters this queue.
     queued: VecDeque<QueuedTask>,
-    /// The one destructive task currently admitted, if any.
-    exclusive_running: Option<usize>,
+    /// Destructive tasks currently admitted, paired with their scopes. Several
+    /// run concurrently as long as their scopes do not conflict.
+    running_operations: Vec<(usize, OperationScope)>,
 }
 
 impl TaskManager {
@@ -391,7 +592,7 @@ impl TaskManager {
             selected_index: 0,
             task_decision_txs: HashMap::new(),
             queued: VecDeque::new(),
-            exclusive_running: None,
+            running_operations: Vec::new(),
         }
     }
 
@@ -423,7 +624,8 @@ impl TaskManager {
     ///
     /// This runs immediately and is meant for read-only work (size walks,
     /// listings, connections). Destructive work must use
-    /// [`Self::spawn_queued_task`] so it cannot race another destructive task.
+    /// [`Self::spawn_queued_task_with_scope`] so it cannot race a conflicting
+    /// destructive task.
     pub fn spawn_task<F, Fut>(&mut self, name: &str, f: F) -> usize
     where
         F: FnOnce(Arc<AtomicBool>, EventBus, usize) -> Fut + Send + 'static,
@@ -457,14 +659,34 @@ impl TaskManager {
     }
 
     /// Spawns a destructive task (copy, move, delete, extract) behind the
-    /// exclusive-operation queue and returns its ID.
+    /// exclusive queue and returns its ID.
     ///
-    /// Only one destructive task runs at a time. A second copy, a paste while
-    /// a move is in progress, or a delete behind either is admitted in FIFO
-    /// order once the running task finishes, instead of racing it for the same
-    /// destination. Read-only work keeps using [`Self::spawn_task`] and is
-    /// never delayed.
+    /// This is shorthand for an unscoped operation that conflicts with every
+    /// other queued operation. Callers that know which directories are touched
+    /// should use [`Self::spawn_queued_task_with_scope`] so unrelated work can
+    /// run in parallel.
+    #[allow(dead_code)]
     pub fn spawn_queued_task<F, Fut>(&mut self, name: &str, f: F) -> usize
+    where
+        F: FnOnce(Arc<AtomicBool>, EventBus, usize) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.spawn_queued_task_with_scope(name, OperationScope::exclusive(), f)
+    }
+
+    /// Spawns a destructive task (copy, move, delete, extract) scoped to the
+    /// directories it touches and returns its ID.
+    ///
+    /// The task starts immediately unless another running operation has a
+    /// conflicting scope. Conflicting tasks wait in FIFO order, but a later
+    /// non-conflicting task may be admitted ahead of them and run in parallel.
+    /// Read-only work keeps using [`Self::spawn_task`] and is never delayed.
+    pub fn spawn_queued_task_with_scope<F, Fut>(
+        &mut self,
+        name: &str,
+        scope: OperationScope,
+        f: F,
+    ) -> usize
     where
         F: FnOnce(Arc<AtomicBool>, EventBus, usize) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = ()> + Send + 'static,
@@ -495,19 +717,18 @@ impl TaskManager {
                 error_reported: false,
             },
         );
-        self.queued.push_back(QueuedTask { id, start });
-        self.admit_next_queued();
+        self.queued.push_back(QueuedTask { id, scope, start });
+        self.admit_queued();
         id
     }
 
-    /// Admits the oldest queued destructive task when the slot is free.
+    /// Admits every queued task whose scope does not conflict with a running
+    /// operation, preserving FIFO order among conflicting tasks.
     ///
     /// Tasks cancelled while waiting are skipped: their status is already
     /// `Cancelled` and their worker must never start.
-    fn admit_next_queued(&mut self) {
-        if self.exclusive_running.is_some() {
-            return;
-        }
+    fn admit_queued(&mut self) {
+        let mut waiting = VecDeque::with_capacity(self.queued.len());
         while let Some(queued) = self.queued.pop_front() {
             if !matches!(
                 self.tasks.get(&queued.id).map(|task| &task.status),
@@ -515,21 +736,33 @@ impl TaskManager {
             ) {
                 continue;
             }
-            let handle = (queued.start)();
-            if let Some(task) = self.tasks.get_mut(&queued.id) {
+            if self
+                .running_operations
+                .iter()
+                .any(|(_, running)| running.conflicts_with(&queued.scope))
+            {
+                waiting.push_back(queued);
+                continue;
+            }
+            let QueuedTask { id, scope, start } = queued;
+            let handle = start();
+            if let Some(task) = self.tasks.get_mut(&id) {
                 task.status = TaskStatus::Running;
                 task.handle = Some(handle);
             }
-            self.exclusive_running = Some(queued.id);
-            return;
+            self.running_operations.push((id, scope));
         }
+        self.queued = waiting;
     }
 
-    /// Releases the exclusive slot if `id` owned it and admits the next task.
-    fn finish_exclusive(&mut self, id: usize) {
-        if self.exclusive_running == Some(id) {
-            self.exclusive_running = None;
-            self.admit_next_queued();
+    /// Releases the scope owned by a finished task and admits queued work that
+    /// is no longer blocked.
+    fn finish_operation(&mut self, id: usize) {
+        let before = self.running_operations.len();
+        self.running_operations
+            .retain(|(task_id, _)| *task_id != id);
+        if self.running_operations.len() != before {
+            self.admit_queued();
         }
     }
 
@@ -577,7 +810,7 @@ impl TaskManager {
         }
         task.status = TaskStatus::Cancelled;
         task.completed_at = Some(std::time::Instant::now());
-        self.finish_exclusive(id);
+        self.finish_operation(id);
         self.task_decision_txs.remove(&id);
     }
 
@@ -666,7 +899,7 @@ impl TaskManager {
             status,
             TaskStatus::Completed | TaskStatus::Failed(_) | TaskStatus::Cancelled
         ) {
-            self.finish_exclusive(id);
+            self.finish_operation(id);
         }
     }
 

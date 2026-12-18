@@ -760,9 +760,12 @@ impl AppState {
 
     pub fn spawn_empty_trash_task(&mut self) {
         let name = "Emptying trash".to_string();
-        self.tasks
-            .task_manager
-            .spawn_queued_task(&name, |_cancel, tx, id| async move {
+        let scope = crate::tasks::OperationScope::new()
+            .with_resource(crate::tasks::OperationResource::Trash);
+        self.tasks.task_manager.spawn_queued_task_with_scope(
+            &name,
+            scope,
+            |_cancel, tx, id| async move {
                 let result = crate::fs::utils::empty_trash().await;
                 match result {
                     Ok(_num) => {
@@ -782,7 +785,8 @@ impl AppState {
                         ));
                     }
                 }
-            });
+            },
+        );
     }
 
     /// Swaps the current active tab of the left panel with the current active tab of the right panel

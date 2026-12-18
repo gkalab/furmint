@@ -50,6 +50,23 @@ pub fn handle_init_delete(app: &mut AppState, permanent: bool) {
     app.popups.delete.show(selected, permanent, is_remote);
 }
 
+fn delete_scope(
+    provider: &dyn crate::fs::provider::FileSystemProvider,
+    paths: &[std::path::PathBuf],
+    is_permanent: bool,
+) -> crate::tasks::OperationScope {
+    let context = provider.context_key();
+    let mut scope = crate::tasks::OperationScope::new();
+    for path in paths {
+        scope = scope.touch_path(&context, path);
+    }
+    if is_permanent {
+        scope
+    } else {
+        scope.with_resource(crate::tasks::OperationResource::Trash)
+    }
+}
+
 pub fn handle_confirm_delete(app: &mut AppState) {
     let paths = app.popups.delete.selected_paths.clone();
     let is_permanent = app.popups.delete.is_permanent;
@@ -61,9 +78,12 @@ pub fn handle_confirm_delete(app: &mut AppState) {
         format!("Trashing {} items", paths.len())
     };
 
-    app.tasks
-        .task_manager
-        .spawn_queued_task(&name, move |cancel, tx, id| async move {
+    let scope = delete_scope(provider.as_ref(), &paths, is_permanent);
+
+    app.tasks.task_manager.spawn_queued_task_with_scope(
+        &name,
+        scope,
+        move |cancel, tx, id| async move {
             let total = paths.len();
             let mut success = 0;
             let mut succeeded_paths = Vec::new();
@@ -143,7 +163,8 @@ pub fn handle_confirm_delete(app: &mut AppState) {
                     },
                 ));
             }
-        });
+        },
+    );
 
     // Clear selection in active tab if deletion started
     for entry in &mut app.active_tab_mut().entries {

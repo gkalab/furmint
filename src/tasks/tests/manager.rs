@@ -200,6 +200,203 @@ async fn test_cancel_all_drops_queued_tasks() {
     assert!(!tm.has_running_tasks());
 }
 
+fn local_scope(paths: &[&str]) -> OperationScope {
+    let context = crate::fs::provider::ContextKey::Local;
+    let mut scope = OperationScope::new();
+    for path in paths {
+        scope = scope.touch_path(&context, std::path::Path::new(path));
+    }
+    scope
+}
+
+#[tokio::test]
+async fn test_disjoint_directory_operations_run_in_parallel() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+
+    let first = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/src-one/file", "/dst-one/file"]),
+        |_c, _tx, _id| async {},
+    );
+    let second = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/src-two/file", "/dst-two/file"]),
+        |_c, _tx, _id| async {},
+    );
+
+    assert_eq!(tm.tasks[&first].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&second].status, TaskStatus::Running);
+    assert!(tm.tasks[&first].handle.is_some());
+    assert!(tm.tasks[&second].handle.is_some());
+    assert!(tm.queued.is_empty());
+    assert_eq!(tm.running_operations.len(), 2);
+}
+
+#[tokio::test]
+async fn test_operations_touching_same_directory_are_queued() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+
+    let first = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/src/file1", "/dst/file1"]),
+        |_c, _tx, _id| async {},
+    );
+    let second = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/src/file2", "/dst/file2"]),
+        |_c, _tx, _id| async {},
+    );
+
+    assert_eq!(tm.tasks[&first].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&second].status, TaskStatus::Queued);
+    assert!(tm.tasks[&second].handle.is_none());
+
+    tm.update_task_status(first, &TaskStatus::Completed);
+
+    assert_eq!(tm.tasks[&second].status, TaskStatus::Running);
+    assert!(tm.tasks[&second].handle.is_some());
+    assert!(tm.queued.is_empty());
+}
+
+#[tokio::test]
+async fn test_nested_directory_trees_conflict() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+
+    let outer = tm.spawn_queued_task_with_scope(
+        "delete",
+        local_scope(&["/project"]),
+        |_c, _tx, _id| async {},
+    );
+    let inner = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/project/sub/file"]),
+        |_c, _tx, _id| async {},
+    );
+
+    assert_eq!(tm.tasks[&outer].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&inner].status, TaskStatus::Queued);
+}
+
+#[tokio::test]
+async fn test_different_filesystem_contexts_do_not_conflict() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+    let local = local_scope(&["/shared/file"]);
+    let remote_context = crate::fs::provider::ContextKey::Ssh {
+        user: "test".to_string(),
+        host: "remote".to_string(),
+        port: 22,
+    };
+    let remote =
+        OperationScope::new().touch_path(&remote_context, std::path::Path::new("/shared/file"));
+
+    let first = tm.spawn_queued_task_with_scope("copy", local, |_c, _tx, _id| async {});
+    let second = tm.spawn_queued_task_with_scope("copy", remote, |_c, _tx, _id| async {});
+
+    assert_eq!(tm.tasks[&first].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&second].status, TaskStatus::Running);
+}
+
+#[tokio::test]
+async fn test_non_conflicting_task_bypasses_conflicting_queue() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+
+    let first = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/dir-a/file"]),
+        |_c, _tx, _id| async {},
+    );
+    let blocked = tm.spawn_queued_task_with_scope(
+        "move",
+        local_scope(&["/dir-a/other"]),
+        |_c, _tx, _id| async {},
+    );
+    let independent = tm.spawn_queued_task_with_scope(
+        "delete",
+        local_scope(&["/dir-b/file"]),
+        |_c, _tx, _id| async {},
+    );
+
+    assert_eq!(tm.tasks[&first].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&blocked].status, TaskStatus::Queued);
+    assert_eq!(tm.tasks[&independent].status, TaskStatus::Running);
+
+    tm.update_task_status(first, &TaskStatus::Completed);
+
+    assert_eq!(tm.tasks[&blocked].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&independent].status, TaskStatus::Running);
+    assert!(tm.queued.is_empty());
+}
+
+#[tokio::test]
+async fn test_path_scope_is_normalized() {
+    let context = crate::fs::provider::ContextKey::Local;
+    let a = OperationScope::new().touch_path(&context, std::path::Path::new("/a/./b/../c/file"));
+    let b = OperationScope::new().touch_path(&context, std::path::Path::new("/a/c/file"));
+
+    assert!(a.conflicts_with(&b));
+}
+
+#[tokio::test]
+async fn test_shared_resource_conflicts_but_not_unrelated_paths() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+
+    let trash = OperationScope::new().with_resource(OperationResource::Trash);
+    let first = tm.spawn_queued_task_with_scope("trash", trash.clone(), |_c, _tx, _id| async {});
+    let second = tm.spawn_queued_task_with_scope("empty trash", trash, |_c, _tx, _id| async {});
+    let copy = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/unrelated/file"]),
+        |_c, _tx, _id| async {},
+    );
+
+    assert_eq!(tm.tasks[&first].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&second].status, TaskStatus::Queued);
+    assert_eq!(tm.tasks[&copy].status, TaskStatus::Running);
+}
+
+#[tokio::test]
+async fn test_cancelling_one_parallel_operation_releases_only_its_scope() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tm = TaskManager::new(tx);
+
+    let first = tm.spawn_queued_task_with_scope(
+        "copy",
+        local_scope(&["/dir-a/file"]),
+        |_c, _tx, _id| async {},
+    );
+    let blocked = tm.spawn_queued_task_with_scope(
+        "move",
+        local_scope(&["/dir-a/other"]),
+        |_c, _tx, _id| async {},
+    );
+    let independent = tm.spawn_queued_task_with_scope(
+        "delete",
+        local_scope(&["/dir-b/file"]),
+        |_c, _tx, _id| async {},
+    );
+
+    tm.cancel_task(first);
+
+    assert_eq!(tm.tasks[&blocked].status, TaskStatus::Running);
+    assert_eq!(tm.tasks[&independent].status, TaskStatus::Running);
+}
+
+#[tokio::test]
+async fn test_archive_operations_share_a_whole_context() {
+    let archive =
+        crate::fs::provider::ContextKey::Archive(std::path::PathBuf::from("/archives/data.zip"));
+    let a = OperationScope::new().touch_path(&archive, std::path::Path::new("/one/file"));
+    let b = OperationScope::new().touch_path(&archive, std::path::Path::new("/two/file"));
+
+    assert!(a.conflicts_with(&b));
+}
+
 #[tokio::test]
 async fn test_remove_finished_preserves_queued_tasks() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();

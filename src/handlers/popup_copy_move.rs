@@ -622,6 +622,27 @@ async fn preflight_destination(
         .map_err(|e| format!("Destination is not writable: {e}"))
 }
 
+fn copy_move_scope(
+    src_provider: &dyn FileSystemProvider,
+    dest_provider: &dyn FileSystemProvider,
+    paths: &[PathBuf],
+    dest_str: &str,
+) -> crate::tasks::OperationScope {
+    let src_context = src_provider.context_key();
+    let dest_context = dest_provider.context_key();
+    let mut scope = crate::tasks::OperationScope::new();
+    for path in paths {
+        scope = scope.touch_path(&src_context, path);
+    }
+    scope.touch_path(&dest_context, Path::new(dest_str))
+}
+
+fn clear_active_selection(app: &mut AppState) {
+    for entry in &mut app.active_tab_mut().entries {
+        entry.selected = false;
+    }
+}
+
 pub fn spawn_copy_move_task(
     app: &mut AppState,
     src_provider: Arc<dyn FileSystemProvider>,
@@ -635,122 +656,122 @@ pub fn spawn_copy_move_task(
         CopyMoveAction::Move => format!("Moving {} items", paths.len()),
     };
 
-    // Deselect files in active panel
-    {
-        let entries = &mut app.active_tab_mut().entries;
-        for entry in entries.iter_mut() {
-            if entry.selected {
-                entry.selected = false;
-            }
-        }
-    }
+    clear_active_selection(app);
 
     // Create channel for decisions
     let (decision_tx, decision_rx) = tokio::sync::mpsc::channel(1);
 
-    let id =
-        app.tasks
-            .task_manager
-            .spawn_queued_task(&task_name, move |cancel, tx, id| async move {
-                let dest_path = std::path::PathBuf::from(&dest_str);
+    let scope = copy_move_scope(
+        src_provider.as_ref(),
+        dest_provider.as_ref(),
+        &paths,
+        &dest_str,
+    );
 
-                // Check if rsync can be used for this transfer
-                let use_rsync = crate::fs::rsync::should_use_rsync(
-                    src_provider.as_ref(),
-                    dest_provider.as_ref(),
-                    action,
-                );
+    let id = app.tasks.task_manager.spawn_queued_task_with_scope(
+        &task_name,
+        scope,
+        move |cancel, tx, id| async move {
+            let dest_path = std::path::PathBuf::from(&dest_str);
 
-                // Precompute totals and per-path subtree counts in a single walk.
-                let (total_items, total_bytes, subtree_counts) =
-                    compute_task_totals(&src_provider, &paths, use_rsync).await;
-                let processed_items = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-                let processed_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            // Check if rsync can be used for this transfer
+            let use_rsync = crate::fs::rsync::should_use_rsync(
+                src_provider.as_ref(),
+                dest_provider.as_ref(),
+                action,
+            );
 
-                // State for "Apply to all" decisions
-                // We use a struct to hold this state across recursions
-                let mut decision_state = crate::fs::ops::DecisionState {
-                    overwrite_all: false,
-                    skip_all: false,
+            // Precompute totals and per-path subtree counts in a single walk.
+            let (total_items, total_bytes, subtree_counts) =
+                compute_task_totals(&src_provider, &paths, use_rsync).await;
+            let processed_items = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let processed_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
 
-                    last_update: std::time::Instant::now(),
-                };
+            // State for "Apply to all" decisions
+            // We use a struct to hold this state across recursions
+            let mut decision_state = crate::fs::ops::DecisionState {
+                overwrite_all: false,
+                skip_all: false,
 
-                // We need `decision_rx` to be mutual, so we wrap it
-                let decision_rx = std::sync::Arc::new(tokio::sync::Mutex::new(decision_rx));
+                last_update: std::time::Instant::now(),
+            };
 
-                // Ensure dest dir exists if multiple items or if treated as dir
-                let dest_is_dir = dest_provider.is_dir(&dest_path).await;
-                let dest_ends_with_slash = dest_str.ends_with(std::path::MAIN_SEPARATOR);
-                let treat_as_dir = paths.len() > 1 || dest_is_dir || dest_ends_with_slash;
+            // We need `decision_rx` to be mutual, so we wrap it
+            let decision_rx = std::sync::Arc::new(tokio::sync::Mutex::new(decision_rx));
 
-                if !ensure_dest_directory(dest_provider.as_ref(), &dest_path, treat_as_dir, &tx, id)
-                    .await
-                {
-                    return;
-                }
+            // Ensure dest dir exists if multiple items or if treated as dir
+            let dest_is_dir = dest_provider.is_dir(&dest_path).await;
+            let dest_ends_with_slash = dest_str.ends_with(std::path::MAIN_SEPARATOR);
+            let treat_as_dir = paths.len() > 1 || dest_is_dir || dest_ends_with_slash;
 
-                if let Err(message) =
-                    preflight_destination(dest_provider.as_ref(), &dest_path, treat_as_dir).await
-                {
-                    tx.send(crate::tasks::UiEvent::Task(
-                        crate::tasks::TaskEvent::UpdateStatus {
-                            task_id: id,
-                            status: crate::tasks::TaskStatus::Failed(message),
-                        },
-                    ));
-                    return;
-                }
+            if !ensure_dest_directory(dest_provider.as_ref(), &dest_path, treat_as_dir, &tx, id)
+                .await
+            {
+                return;
+            }
 
-                // One transfer owns the fs pair, the task-wide counters and the
-                // decision channel; every path of this task shares it.
-                let transfer = crate::fs::ops::Transfer {
-                    src_fs: src_provider.as_ref(),
-                    dest_fs: dest_provider.as_ref(),
-                    action,
-                    cancel: &cancel,
-                    tx: &tx,
-                    id,
-                    total: total_items,
-                    total_bytes,
-                    processed: &processed_items,
-                    processed_bytes: &processed_bytes,
-                    decision_rx: &decision_rx,
-                    subtree_counts: &subtree_counts,
-                };
+            if let Err(message) =
+                preflight_destination(dest_provider.as_ref(), &dest_path, treat_as_dir).await
+            {
+                tx.send(crate::tasks::UiEvent::Task(
+                    crate::tasks::TaskEvent::UpdateStatus {
+                        task_id: id,
+                        status: crate::tasks::TaskStatus::Failed(message),
+                    },
+                ));
+                return;
+            }
 
-                let ctx = CopyMoveTask {
-                    transfer,
-                    dest_path: &dest_path,
-                    dest_str: &dest_str,
-                    treat_as_dir,
-                    dest_is_dir,
-                    use_rsync,
-                };
+            // One transfer owns the fs pair, the task-wide counters and the
+            // decision channel; every path of this task shares it.
+            let transfer = crate::fs::ops::Transfer {
+                src_fs: src_provider.as_ref(),
+                dest_fs: dest_provider.as_ref(),
+                action,
+                cancel: &cancel,
+                tx: &tx,
+                id,
+                total: total_items,
+                total_bytes,
+                processed: &processed_items,
+                processed_bytes: &processed_bytes,
+                decision_rx: &decision_rx,
+                subtree_counts: &subtree_counts,
+            };
 
-                let (failures, moved_paths) = transfer_paths(
-                    &paths,
-                    &ctx,
-                    &mut decision_state,
-                    src_provider.as_ref(),
-                    &cancel,
-                )
-                .await;
+            let ctx = CopyMoveTask {
+                transfer,
+                dest_path: &dest_path,
+                dest_str: &dest_str,
+                treat_as_dir,
+                dest_is_dir,
+                use_rsync,
+            };
 
-                if !moved_paths.is_empty() {
-                    tx.send(crate::tasks::UiEvent::Fs(
-                        crate::tasks::FsEvent::SearchPathsRemoved { paths: moved_paths },
-                    ));
-                }
+            let (failures, moved_paths) = transfer_paths(
+                &paths,
+                &ctx,
+                &mut decision_state,
+                src_provider.as_ref(),
+                &cancel,
+            )
+            .await;
 
-                report_transfer_status(
-                    &tx,
-                    id,
-                    cancel.load(std::sync::atomic::Ordering::Relaxed),
-                    &failures,
-                    paths.len(),
-                );
-            });
+            if !moved_paths.is_empty() {
+                tx.send(crate::tasks::UiEvent::Fs(
+                    crate::tasks::FsEvent::SearchPathsRemoved { paths: moved_paths },
+                ));
+            }
+
+            report_transfer_status(
+                &tx,
+                id,
+                cancel.load(std::sync::atomic::Ordering::Relaxed),
+                &failures,
+                paths.len(),
+            );
+        },
+    );
 
     // Store decision tx
     app.tasks
